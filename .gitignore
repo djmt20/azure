@@ -1,0 +1,15 @@
+node_modules/
+**/dist/
+**/coverage/
+.venv/
+.env
+.env.*
+!.env.example
+api/local.settings.json
+data/
+.azure/
+.copilot-azure/
+.github/agents/
+DEPLOYMENT_*.md
+deployment-commands.sh
+.DS_Store

@@ -1,0 +1,126 @@
+targetScope = 'subscription'
+
+@minLength(1)
+@maxLength(64)
+param environmentName string
+
+@minLength(1)
+param location string
+
+param postgresLocation string = 'centralus'
+
+param staticWebAppLocation string = 'westus2'
+
+param sessionId string
+
+param deployedBy string
+
+param deployerObjectId string
+
+param postgresAdminExists bool = false
+
+param createdAt string
+
+@secure()
+param authJwtSecret string
+
+@secure()
+param appSecretKey string = newGuid()
+
+@secure()
+param stripeSecretKey string = ''
+
+@secure()
+param stripeWebhookSecret string = ''
+
+param publicAppUrl string = 'https://red-sky-08a1aa01e.5.azurestaticapps.net'
+
+var resourcePrefix = 'marketplace-prod-5486'
+var tags = {
+  'app-onboard-skill': 'true'
+  'app-onboard-session-id': sessionId
+  'created-at': createdAt
+  environment: environmentName
+  'deployed-by': deployedBy
+}
+
+resource rg 'Microsoft.Resources/resourceGroups@2023-07-01' = {
+  name: 'rg-${resourcePrefix}'
+  location: location
+  tags: tags
+}
+
+module storage './modules/storage.bicep' = {
+  name: 'storage'
+  scope: rg
+  params: {
+    location: location
+    tags: tags
+  }
+}
+
+module postgres './modules/postgres.bicep' = {
+  name: 'postgres'
+  scope: rg
+  params: {
+    location: postgresLocation
+    resourcePrefix: resourcePrefix
+    tags: tags
+    entraAdminObjectId: deployerObjectId
+    entraAdminName: deployedBy
+    createEntraAdmin: !postgresAdminExists
+  }
+}
+
+module staticWebApp './modules/staticwebapp.bicep' = {
+  name: 'staticWebApp'
+  scope: rg
+  params: {
+    location: staticWebAppLocation
+    resourcePrefix: resourcePrefix
+    tags: tags
+  }
+}
+
+module functionApp './modules/functions.bicep' = {
+  name: 'functionApp'
+  scope: rg
+  params: {
+    location: location
+    resourcePrefix: resourcePrefix
+    tags: tags
+    postgresHost: postgres.outputs.host
+    postgresDb: postgres.outputs.dbName
+    storageAccountName: storage.outputs.accountName
+    allowedOrigin: 'https://${staticWebApp.outputs.endpoint}'
+    deployerObjectId: deployerObjectId
+    authJwtSecret: authJwtSecret
+    appSecretKey: appSecretKey
+    stripeSecretKey: stripeSecretKey
+    stripeWebhookSecret: stripeWebhookSecret
+    publicAppUrl: publicAppUrl
+  }
+}
+
+module logging './modules/logging.bicep' = {
+  name: 'logging'
+  scope: rg
+  params: {
+    location: location
+    resourcePrefix: resourcePrefix
+    tags: tags
+  }
+}
+
+module rbac './modules/rbac.bicep' = {
+  name: 'rbac'
+  scope: rg
+  params: {
+    functionAppPrincipalId: functionApp.outputs.principalId
+    storageAccountId: storage.outputs.id
+  }
+}
+
+output resourceGroupName string = rg.name
+output staticWebAppEndpoint string = staticWebApp.outputs.endpoint
+output functionAppEndpoint string = functionApp.outputs.endpoint

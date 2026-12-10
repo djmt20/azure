@@ -1,0 +1,37 @@
+import { app } from '@azure/functions';
+import { emptyQuerySchema } from '../../../shared/schemas/validation.js';
+import { httpHandler } from '../middleware/httpHandler.js';
+import { validateQuery } from '../middleware/validateRequest.js';
+
+const openApiDocument = {
+  openapi: '3.0.3',
+  info: { title: 'Marketplace API', version: '1.0.0' },
+  servers: [{ url: '/api' }],
+  paths: {
+    '/health': { get: { summary: 'Service health', responses: { '200': { description: 'Health status' }, '503': { description: 'Service unavailable' } } } },
+    '/auth/register': { post: { summary: 'Register shopper', responses: { '201': { description: 'Account created' }, '409': { description: 'Email already registered' } } } },
+    '/auth/login': { post: { summary: 'Login', responses: { '200': { description: 'Session created' }, '401': { description: 'Invalid credentials' } } } },
+    '/auth/me': { get: { summary: 'Current user', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Current user' } } } },
+    '/sellers': { post: { summary: 'Create or update seller profile', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Seller created' } } } },
+    '/products': { get: { summary: 'Search products', responses: { '200': { description: 'Product results' } } } },
+    '/products/{slug}': { get: { summary: 'Get product detail', responses: { '200': { description: 'Product detail' }, '404': { description: 'Product not found' } } } },
+    '/cart/items': { post: { summary: 'Add product to cart', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Cart updated' } } } },
+    '/checkout': { post: { summary: 'Complete checkout', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Order created' }, '402': { description: 'Payment unavailable or declined' } } } },
+    '/orders': { get: { summary: 'List shopper orders', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Order list' } } } },
+    '/seller/orders': { get: { summary: 'List seller orders', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Seller order list' }, '403': { description: 'Seller profile required' } } } },
+    '/seller/orders/{id}': { patch: { summary: 'Update fulfillment state', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Order updated' } } } },
+  },
+  components: {
+    securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
+  },
+};
+
+app.http('openapi', {
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  route: 'openapi',
+  handler: httpHandler(async (request) => {
+    validateQuery(request, emptyQuerySchema);
+    return { status: 200, jsonBody: openApiDocument };
+  }),
+});

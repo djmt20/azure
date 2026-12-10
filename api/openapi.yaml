@@ -1,0 +1,137 @@
+openapi: 3.0.3
+info:
+  title: Marketplace API
+  version: 1.0.0
+servers:
+  - url: /api
+paths:
+  /health:
+    get:
+      summary: Check database and blob-storage health
+      responses:
+        '200': { description: All essential services are healthy }
+        '503': { description: One or more essential services are unhealthy }
+  /auth/register:
+    post:
+      summary: Register a shopper account
+      responses:
+        '201': { description: Account created }
+        '409': { description: Email is already registered }
+  /auth/login:
+    post:
+      summary: Authenticate and issue a short-lived access token
+      responses:
+        '200': { description: Session created }
+        '401': { description: Invalid credentials }
+  /auth/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Return the current authenticated user
+      responses:
+        '200': { description: Current user }
+  /sellers:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create or update the authenticated user's seller profile
+      responses:
+        '201': { description: Seller profile created }
+        '200': { description: Seller profile updated }
+  /products:
+    get:
+      summary: Search, filter, and paginate public products
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: sellerId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        '200': { description: Product results with category facets }
+  /products/{slug}:
+    get:
+      summary: Get public product and seller details
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Product detail }
+        '404': { description: Product not found }
+  /cart/items:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Add a product to the authenticated shopper's cart
+      responses:
+        '200': { description: Updated cart }
+  /cart:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Return the authenticated shopper's cart
+      responses:
+        '200': { description: Cart and line items }
+  /cart/items/{productId}:
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Remove a product from the authenticated shopper's cart
+      parameters:
+        - in: path
+          name: productId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated cart }
+  /checkout:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create seller-specific orders from the shopper's cart
+      responses:
+        '201': { description: Order or orders created }
+        '402': { description: Payment processor unavailable or payment rejected }
+  /orders:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List the authenticated shopper's orders
+      responses:
+        '200': { description: Shopper order list }
+  /seller/orders:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List orders for the authenticated seller
+      responses:
+        '200': { description: Seller order list }
+        '403': { description: Seller profile required }
+  /seller/orders/{id}:
+    patch:
+      security: [{ bearerAuth: [] }]
+      summary: Update fulfillment status and tracking
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated order }
+        '403': { description: Order belongs to another seller }
+        '404': { description: Order not found }
+  /openapi:
+    get:
+      summary: Return the OpenAPI definition
+      responses:
+        '200': { description: OpenAPI document }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { createSellerSchema, productSearchSchema, registerSchema } from '../../shared/schemas/validation.js';
+
+describe('shared request schemas', () => {
+  it('normalizes email and applies seller defaults', () => {
+    expect(registerSchema.parse({
+      email: 'SHOPPER@EXAMPLE.TEST',
+      password: 'a-strong-password-123',
+      displayName: 'Shopper',
+    }).email).toBe('shopper@example.test');
+    expect(createSellerSchema.parse({
+      displayName: 'Maker',
+      storefrontSlug: 'north-shore',
+    }).bio).toBe('');
+  });
+
+  it('rejects weak passwords and bounds product pagination', () => {
+    expect(registerSchema.safeParse({
+      email: 'shopper@example.test',
+      password: 'short',
+      displayName: 'Shopper',
+    }).success).toBe(false);
+    expect(productSearchSchema.safeParse({ limit: '1000' }).success).toBe(false);
+    expect(productSearchSchema.parse({}).limit).toBe(20);
+  });
+});

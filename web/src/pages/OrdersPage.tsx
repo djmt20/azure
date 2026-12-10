@@ -1,0 +1,70 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Badge, Tab, TabList, Text } from '@fluentui/react-components';
+import { api } from '../api/index';
+import type { ShopperOrder } from '../api/types';
+
+const filters = ['All orders', 'Preparing', 'Shipped', 'Delivered'] as const;
+type OrderFilter = typeof filters[number];
+
+export function OrdersPage() {
+  const [orders, setOrders] = useState<ShopperOrder[]>([]);
+  const [filter, setFilter] = useState<OrderFilter>('All orders');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    let attempts = 0;
+    let refreshTimer: number | undefined;
+
+    const loadOrders = async () => {
+      try {
+        const loadedOrders = await api.getOrders();
+        if (!active) return;
+        setOrders(loadedOrders);
+        setError('');
+        if (loadedOrders.length === 0 && attempts < 10) {
+          attempts += 1;
+          refreshTimer = window.setTimeout(() => void loadOrders(), 3000);
+        }
+      } catch (reason) {
+        if (!active) return;
+        setError(reason instanceof Error ? reason.message : 'Your orders could not be loaded.');
+        if (attempts < 10) {
+          attempts += 1;
+          refreshTimer = window.setTimeout(() => void loadOrders(), 3000);
+        }
+      }
+    };
+
+    void loadOrders();
+    return () => {
+      active = false;
+      window.clearTimeout(refreshTimer);
+    };
+  }, []);
+  const visibleOrders = useMemo(
+    () => filter === 'All orders' ? orders : orders.filter((order) => order.status === filter),
+    [filter, orders],
+  );
+
+  return (
+    <main className="page-shell">
+      <div className="section-heading page-title">
+        <div><span className="eyebrow">Your handmade finds</span><h1>Your orders</h1></div>
+        <Text className="muted">{orders.length} orders</Text>
+      </div>
+      <TabList selectedValue={filter} onTabSelect={(_, data) => setFilter(String(data.value) as OrderFilter)} className="order-tabs">
+        {filters.map((item) => <Tab key={item} value={item}>{item}</Tab>)}
+      </TabList>
+      {error && <p role="alert" className="form-error">{error}</p>}
+      <div className="table-scroll"><table className="data-table orders-table">
+        <thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
+        <tbody>
+          {visibleOrders.map((order) => (
+            <tr key={order.id}><td><strong>#{order.id}</strong></td><td>{order.date}</td><td>{order.items}</td><td>${order.total.toFixed(2)}</td><td><Badge appearance="tint" color={order.status === 'Delivered' ? 'success' : order.status === 'Preparing' ? 'warning' : 'informative'}>{order.status}</Badge></td></tr>
+          ))}
+          {visibleOrders.length === 0 && <tr><td colSpan={5} className="no-orders">No orders in this category just yet.</td></tr>}
+        </tbody>
+      </table></div>
+    </main>
+  );
+}

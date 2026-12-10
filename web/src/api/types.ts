@@ -1,0 +1,116 @@
+import type { OrderStatus, UserRole } from '@marketplace/shared';
+
+export type { OrderStatus, UserRole };
+
+export interface Product {
+  id: string;
+  slug: string;
+  name: string;
+  seller: string;
+  price: number;
+  status: string;
+  image: string;
+  imageAlt: string;
+  category: string;
+  description: string;
+  inventory: number;
+}
+
+export interface SellerProductInput {
+  name: string;
+  slug: string;
+  description: string;
+  category: string;
+  price: number;
+  inventory: number;
+  imageUrl: string;
+}
+
+export interface CartItem {
+  product: Product;
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface Cart {
+  id: string;
+  items: CartItem[];
+  total: number;
+}
+
+export interface MarketplaceUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  sellerId?: string;
+}
+
+export interface ShopperOrder {
+  id: string;
+  date: string;
+  items: string;
+  total: number;
+  status: 'Preparing' | 'Shipped' | 'Delivered' | 'Cancelled';
+}
+
+export interface SellerOrder {
+  id: string;
+  buyer: string;
+  product: string;
+  status: 'Preparing' | 'Shipped' | 'Delivered' | 'Cancelled';
+}
+
+export interface SellerDashboardData {
+  storefront: string;
+  grossSales: number;
+  openOrders: number;
+  orders: SellerOrder[];
+}
+
+export interface SellerPaymentStatus {
+  connected: boolean;
+  ready: boolean;
+  status: string;
+}
+
+export interface SellerPaymentOnboarding {
+  url: string;
+  accountId: string;
+}
+
+export interface Credentials {
+  email: string;
+  password: string;
+}
+
+export interface CreateAccountInput extends Credentials {
+  name: string;
+}
+
+export interface CreateSellerInput {
+  displayName: string;
+  bio?: string;
+  storefrontSlug: string;
+}
+
+export interface ShippingAddress {
+  name: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  region: string;
+  postalCode: string;
+  country: string;
+}
+
+export interface CheckoutInput {
+  cartId: string;
+  shippingAddress: ShippingAddress;
+}
+
+export interface CheckoutSessionResult {
+  url: string;
+  checkoutSessionId: string;
+  platformFeeRate: number;
+}

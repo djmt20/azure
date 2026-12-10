@@ -1,0 +1,93 @@
+export type UserRole = 'shopper' | 'seller' | 'admin';
+export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+
+export interface User {
+  id: string;
+  email: string;
+  passwordHash: string;
+  displayName: string;
+  role: UserRole;
+  sellerId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicUser extends Omit<User, 'passwordHash'> {}
+
+export interface Seller {
+  id: string;
+  userId: string;
+  displayName: string;
+  bio: string;
+  storefrontSlug: string;
+  stripeAccountId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Product {
+  id: string;
+  sellerId: string;
+  slug: string;
+  name: string;
+  description: string;
+  category: string;
+  price: number;
+  inventory: number;
+  imageUrl?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Cart {
+  id: string;
+  userId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CartItem {
+  id: string;
+  cartId: string;
+  productId: string;
+  quantity: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShippingAddress {
+  name: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  region: string;
+  postalCode: string;
+  country: string;
+}
+
+export interface Order {
+  id: string;
+  userId: string;
+  sellerId: string;
+  status: OrderStatus;
+  paymentStatus: 'pending' | 'paid' | 'failed';
+  shippingAddress: ShippingAddress;
+  total: number;
+  checkoutSessionId?: string;
+  stripePaymentIntentId?: string;
+  stripeTransferId?: string;
+  payoutStatus: 'pending' | 'transferred' | 'not_required';
+  trackingNumber?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrderItem {
+  id: string;
+  orderId: string;
+  productId: string;
+  productName: string;
+  unitPrice: number;
+  quantity: number;
+}
