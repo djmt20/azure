@@ -74,7 +74,7 @@ export class BlobStorageService implements IStorageService {
 
   async healthCheck(): Promise<boolean> {
     try {
-      await this.provider.getClient().getProperties();
+      await this.provider.getClient().getContainerClient('products').getProperties();
       return true;
     } catch {
       return false;

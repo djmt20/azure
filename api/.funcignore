@@ -1,0 +1,13 @@
+local.settings.json
+.vscode/
+node_modules/
+src/
+tests/
+Dockerfile
+knexfile.cjs
+migrations/
+openapi.yaml
+package-lock.json
+*.map
+.env
+.env.*
