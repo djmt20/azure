@@ -1,3 +1,4 @@
+import { scryptSync } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { UnauthorizedError, ConflictError } from '../src/errors/errorTypes.js';
 import { JwtAuthService } from '../src/services/auth.js';
@@ -38,6 +39,31 @@ describe('JWT authentication', () => {
       email: user.email,
       role: 'shopper',
     });
+  });
+
+  it('authenticates admin_users without exposing password hashes', async () => {
+    process.env.AZURE_FUNCTIONS_ENVIRONMENT = 'Development';
+    process.env.AUTH_JWT_SECRET = 'test-secret-for-marketplace-auth';
+    const database = new InMemoryDatabaseService();
+    const salt = 'test-admin-salt';
+    const password = 'a-strong-admin-password';
+    await database.create('adminUsers', {
+      id: '00000000-0000-4000-8000-000000000401',
+      email: 'admin@example.test',
+      displayName: 'Marketplace Admin',
+      passwordHash: `${salt}:${scryptSync(password, salt, 64).toString('hex')}`,
+    });
+    const auth = new JwtAuthService(database);
+
+    const session = await auth.login({ email: 'admin@example.test', password });
+
+    expect(session.user).toMatchObject({
+      id: '00000000-0000-4000-8000-000000000401',
+      email: 'admin@example.test',
+      role: 'admin',
+    });
+    expect(session.user).not.toHaveProperty('passwordHash');
+    expect(auth.authenticate(requestWithToken(session.token))).toMatchObject({ role: 'admin' });
   });
 
   it('rejects duplicate registrations and invalid token signatures', async () => {

@@ -14,6 +14,15 @@ export interface User {
 
 export interface PublicUser extends Omit<User, 'passwordHash'> {}
 
+export interface AdminUser {
+  id: string;
+  email: string;
+  passwordHash: string;
+  displayName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Seller {
   id: string;
   userId: string;

@@ -17,11 +17,11 @@ app.http('updateSellerOrder', {
     const input = await validateBody(request, updateOrderSchema);
     const { auth, database } = getServices();
     const user = requireUser(request, auth);
-    const seller = await findSellerForUser(database, user);
-    if (!seller) throw new ForbiddenError('A seller profile is required');
+    const seller = user.role === 'admin' ? null : await findSellerForUser(database, user);
+    if (user.role !== 'admin' && !seller) throw new ForbiddenError('A seller profile is required');
     const order = await database.findById<Order>('orders', id);
     if (!order) throw new NotFoundError('Order', id);
-    if (order.sellerId !== seller.id && user.role !== 'admin') throw new ForbiddenError();
+    if (order.sellerId !== seller?.id && user.role !== 'admin') throw new ForbiddenError();
     const updated = await database.update<Order>('orders', id, {
       status: input.status,
       ...(input.trackingNumber ? { trackingNumber: input.trackingNumber } : {}),

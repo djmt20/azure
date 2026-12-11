@@ -18,10 +18,10 @@ app.http('listSellerOrders', {
     const offset = pagination.offset ?? 0;
     const { auth, database } = getServices();
     const user = requireUser(request, auth);
-    const seller = await findSellerForUser(database, user);
-    if (!seller) throw new ForbiddenError('A seller profile is required');
+    const seller = user.role === 'admin' ? null : await findSellerForUser(database, user);
+    if (user.role !== 'admin' && !seller) throw new ForbiddenError('A seller profile is required');
     const orders = await database.findAll<Order>('orders', {
-      filter: { sellerId: seller.id }, orderBy: 'createdAt', orderDirection: 'desc',
+      filter: seller ? { sellerId: seller.id } : {}, orderBy: 'createdAt', orderDirection: 'desc',
     });
     const detailedOrders = await Promise.all(orders.slice(offset, offset + limit).map(async (order) => {
       const [buyer, items] = await Promise.all([
@@ -32,7 +32,7 @@ app.http('listSellerOrders', {
     }));
     return {
       status: 200,
-      jsonBody: { items: detailedOrders, total: orders.length, storefrontName: seller.displayName },
+      jsonBody: { items: detailedOrders, total: orders.length, storefrontName: seller?.displayName ?? 'All sellers' },
     };
   }),
 });

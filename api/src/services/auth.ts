@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { promisify } from 'node:util';
 import type { HttpRequest } from '@azure/functions';
 import type { LoginInput, RegisterInput } from '../../../shared/schemas/validation.js';
-import type { PublicUser, User } from '../../../shared/types/entities.js';
+import type { AdminUser, PublicUser, User } from '../../../shared/types/entities.js';
 import { ConflictError, UnauthorizedError } from '../errors/errorTypes.js';
 import type { IDatabaseService } from './database.js';
 
@@ -26,6 +26,17 @@ export interface IAuthService {
 function publicUser(user: User): PublicUser {
   const { passwordHash: _passwordHash, ...safeUser } = user;
   return safeUser;
+}
+
+function publicAdminUser(admin: AdminUser): PublicUser {
+  return {
+    id: admin.id,
+    email: admin.email,
+    displayName: admin.displayName,
+    role: 'admin',
+    createdAt: admin.createdAt,
+    updatedAt: admin.updatedAt,
+  };
 }
 
 function encode(value: unknown): string {
@@ -69,17 +80,23 @@ export class JwtAuthService implements IAuthService {
   }
 
   async login(input: LoginInput): Promise<{ user: PublicUser; token: string; expiresIn: number }> {
-    const user = await this.database.findOne<User>('users', { email: input.email });
-    if (!user || !(await this.verifyPassword(input.password, user.passwordHash))) {
-      throw new UnauthorizedError('Invalid email or password');
-    }
+    const admin = await this.database.findOne<AdminUser>('adminUsers', { email: input.email });
+    const user = admin ? null : await this.database.findOne<User>('users', { email: input.email });
+    const passwordMatches = admin
+      ? await this.verifyPassword(input.password, admin.passwordHash)
+      : user
+        ? await this.verifyPassword(input.password, user.passwordHash)
+        : false;
+    if (!passwordMatches || (!user && !admin)) throw new UnauthorizedError('Invalid email or password');
+
+    const publicIdentity = user ? publicUser(user) : publicAdminUser(admin!);
     const issuedAt = Math.floor(Date.now() / 1000);
     const claims = {
-      sub: user.id,
-      email: user.email,
-      displayName: user.displayName,
-      role: user.role,
-      sellerId: user.sellerId,
+      sub: publicIdentity.id,
+      email: publicIdentity.email,
+      displayName: publicIdentity.displayName,
+      role: publicIdentity.role,
+      ...(publicIdentity.sellerId ? { sellerId: publicIdentity.sellerId } : {}),
       iss: this.issuer,
       aud: this.audience,
       iat: issuedAt,
@@ -89,7 +106,7 @@ export class JwtAuthService implements IAuthService {
     const payload = encode(claims);
     const unsigned = `${header}.${payload}`;
     const signature = createHmac('sha256', this.secret).update(unsigned).digest('base64url');
-    return { user: publicUser(user), token: `${unsigned}.${signature}`, expiresIn: TOKEN_TTL_SECONDS };
+    return { user: publicIdentity, token: `${unsigned}.${signature}`, expiresIn: TOKEN_TTL_SECONDS };
   }
 
   authenticate(request: HttpRequest): AuthenticatedUser {

@@ -51,6 +51,7 @@ export function SellerDashboardPage() {
     storefrontSlug: '',
   });
   const user = api.getCurrentUser();
+  const isAdmin = user?.role === 'admin';
 
   const loadDashboard = async () => {
     const [nextDashboard, nextProducts, nextPaymentStatus] = await Promise.all([
@@ -204,7 +205,7 @@ export function SellerDashboardPage() {
         <Button appearance="subtle" icon={<ArrowUpRightRegular />} className={view === 'orders' ? 'sidebar-selected' : ''} onClick={() => setView('orders')}>Orders</Button>
         <span className="eyebrow sidebar-subhead">Account</span>
         <Button appearance="subtle" icon={<StoreMicrosoftRegular />} onClick={() => window.location.assign('/')}>Storefront</Button>
-        <div className="seller-sidebar-note"><span className="maker-avatar">{dashboard.storefront.slice(0, 2).toUpperCase()}</span><span>{dashboard.storefront}<small>Maker account</small></span></div>
+        <div className="seller-sidebar-note"><span className="maker-avatar">{isAdmin ? 'AD' : dashboard.storefront.slice(0, 2).toUpperCase()}</span><span>{dashboard.storefront}<small>{isAdmin ? 'Admin account' : 'Maker account'}</small></span></div>
       </aside>
       <main className="dashboard-main">
         <div className="section-heading page-title">
@@ -212,14 +213,14 @@ export function SellerDashboardPage() {
             <span className="eyebrow">Seller workspace</span>
             <h1>{view === 'listings' ? 'Product listings' : view === 'orders' ? 'Orders' : dashboard.storefront}</h1>
           </div>
-          {view === 'listings' && <Button appearance="primary" icon={<AddRegular />} onClick={openCreate}>Add product</Button>}
+          {view === 'listings' && !isAdmin && <Button appearance="primary" icon={<AddRegular />} onClick={openCreate}>Add product</Button>}
           {view !== 'listings' && <Button appearance="primary" icon={<BoxRegular />} onClick={() => setView('listings')}>Manage product listings</Button>}
         </div>
 
         {error && <p role="alert" className="form-error">{error}</p>}
         {notice && <p role="status" className="seller-success">{notice}</p>}
-        {paymentStatus && !paymentStatus.ready && <div className="seller-payment-banner"><div><strong>Connect Stripe to receive payouts</strong><p>Buyers can still purchase your products. Payments stay pending with the platform until your Stripe payout setup is complete.</p></div><Button appearance="primary" onClick={() => void connectSellerPayments()}>{paymentStatus.connected ? 'Continue Stripe setup' : 'Connect Stripe'}</Button></div>}
-        {paymentStatus?.ready && <p role="status" className="seller-payment-ready">Stripe payouts are ready.</p>}
+        {!isAdmin && paymentStatus && !paymentStatus.ready && <div className="seller-payment-banner"><div><strong>Connect Stripe to receive payouts</strong><p>Buyers can still purchase your products. Payments stay pending with the platform until your Stripe payout setup is complete.</p></div><Button appearance="primary" onClick={() => void connectSellerPayments()}>{paymentStatus.connected ? 'Continue Stripe setup' : 'Connect Stripe'}</Button></div>}
+        {!isAdmin && paymentStatus?.ready && <p role="status" className="seller-payment-ready">Stripe payouts are ready.</p>}
 
         <div className="metric-grid">
           <div className="metric-card"><Text className="muted">Live products</Text><strong>{products.length}</strong></div>
@@ -272,7 +273,7 @@ export function SellerDashboardPage() {
         {view === 'overview' && (
           <div className="dashboard-bottom seller-overview-callout">
             <div><span className="eyebrow">Seller workspace</span><h2>Keep your shop in the loop.</h2><p>Add new work, adjust inventory, and keep product details current from one place.</p></div>
-            <Button appearance="primary" icon={<AddRegular />} onClick={() => { setView('listings'); openCreate(); }}>Add product</Button>
+            {!isAdmin && <Button appearance="primary" icon={<AddRegular />} onClick={() => { setView('listings'); openCreate(); }}>Add product</Button>}
           </div>
         )}
 

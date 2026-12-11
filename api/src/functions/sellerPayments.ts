@@ -17,6 +17,9 @@ app.http('sellerPaymentStatus', {
     validateQuery(request, emptyQuerySchema);
     const { auth, database } = getServices();
     const user = requireUser(request, auth);
+    if (user.role === 'admin') {
+      return { status: 200, jsonBody: { connected: false, ready: false, status: 'admin_global' } };
+    }
     const seller = await findSellerForUser(database, user);
     if (!seller) throw new ForbiddenError('A seller profile is required');
     if (!seller.stripeAccountId) {
@@ -45,6 +48,7 @@ app.http('createSellerPaymentOnboarding', {
     validateQuery(request, emptyQuerySchema);
     const { auth, database } = getServices();
     const user = requireUser(request, auth);
+    if (user.role === 'admin') throw new ForbiddenError('Admin accounts cannot create seller Stripe accounts');
     const seller = await findSellerForUser(database, user);
     if (!seller) throw new ForbiddenError('A seller profile is required');
 

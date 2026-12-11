@@ -25,6 +25,7 @@ export interface IDatabaseService {
 
 const tables: Record<string, string> = {
   user: 'users', users: 'users',
+  adminUser: 'admin_users', adminUsers: 'admin_users',
   seller: 'sellers', sellers: 'sellers',
   product: 'products', products: 'products',
   cart: 'carts', carts: 'carts',

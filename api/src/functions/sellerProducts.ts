@@ -16,9 +16,10 @@ import { findSellerForUser } from '../services/marketplace.js';
 async function requireSeller(request: Parameters<typeof requireUser>[0]) {
   const { auth, database } = getServices();
   const user = requireUser(request, auth);
+  if (user.role === 'admin') return { seller: null, user, database };
   const seller = await findSellerForUser(database, user);
   if (!seller) throw new ForbiddenError('A seller profile is required');
-  return { seller, database };
+  return { seller, user, database };
 }
 
 app.http('listSellerProducts', {
@@ -29,7 +30,7 @@ app.http('listSellerProducts', {
     validateQuery(request, emptyQuerySchema);
     const { seller, database } = await requireSeller(request);
     const products = await database.findAll<Product>('products', {
-      filter: { sellerId: seller.id, isActive: true },
+      filter: seller ? { sellerId: seller.id, isActive: true } : { isActive: true },
       orderBy: 'createdAt',
       orderDirection: 'desc',
     });
@@ -45,6 +46,7 @@ app.http('createSellerProduct', {
     validateQuery(request, emptyQuerySchema);
     const input = await validateBody(request, sellerProductSchema);
     const { seller, database } = await requireSeller(request);
+    if (!seller) throw new ForbiddenError('Admins cannot create a product without selecting a seller');
     const slugOwner = await database.findOne<Product>('products', { slug: input.slug });
     if (slugOwner) throw new ConflictError('That product slug is already in use');
     const now = new Date().toISOString();
@@ -69,10 +71,10 @@ app.http('updateSellerProduct', {
     validateQuery(request, emptyQuerySchema);
     const { id } = validateParams(request.params, productIdParamsSchema);
     const input = await validateBody(request, sellerProductSchema);
-    const { seller, database } = await requireSeller(request);
+    const { seller, user, database } = await requireSeller(request);
     const product = await database.findById<Product>('products', id);
     if (!product) throw new NotFoundError('Product', id);
-    if (product.sellerId !== seller.id) throw new ForbiddenError('This product belongs to another seller');
+    if (product.sellerId !== seller?.id && user.role !== 'admin') throw new ForbiddenError('This product belongs to another seller');
     const slugOwner = await database.findOne<Product>('products', { slug: input.slug });
     if (slugOwner && slugOwner.id !== id) throw new ConflictError('That product slug is already in use');
     const updated = await database.update<Product>('products', id, {
@@ -90,10 +92,10 @@ app.http('deleteSellerProduct', {
   handler: httpHandler(async (request) => {
     validateQuery(request, emptyQuerySchema);
     const { id } = validateParams(request.params, productIdParamsSchema);
-    const { seller, database } = await requireSeller(request);
+    const { seller, user, database } = await requireSeller(request);
     const product = await database.findById<Product>('products', id);
     if (!product) throw new NotFoundError('Product', id);
-    if (product.sellerId !== seller.id) throw new ForbiddenError('This product belongs to another seller');
+    if (product.sellerId !== seller?.id && user.role !== 'admin') throw new ForbiddenError('This product belongs to another seller');
     await database.update<Product>('products', id, { isActive: false });
     return { status: 204 };
   }),
