@@ -9,5 +9,6 @@
     "debug.internalConsoleOptions": "neverOpen",
     "azureFunctions.projectLanguageModel": 4,
     "azureFunctions.preDeployTask": "npm prune (functions)",
-    "vscode-edge-devtools.browserFlavor": "Default"
+    "vscode-edge-devtools.browserFlavor": "Default",
+    "python.terminal.useEnvFile": true
 }

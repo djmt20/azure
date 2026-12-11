@@ -25,6 +25,53 @@ services:
     volumes:
       - marketplace-azurite:/data
 
+  migrate:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      target: migrate
+    environment:
+      DATABASE_URL: postgresql://marketplace:marketplace@postgres:5432/marketplace
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      target: runtime
+    environment:
+      AZURE_FUNCTIONS_ENVIRONMENT: Development
+      NODE_ENV: production
+      DATABASE_URL: postgresql://marketplace:marketplace@postgres:5432/marketplace
+      AzureWebJobsStorage: &azurite DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;TableEndpoint=http://azurite:10002/devstoreaccount1;
+      STORAGE_CONNECTION_STRING: *azurite
+      AUTH_ISSUER: marketplace-api
+      AUTH_AUDIENCE: marketplace
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env (32+ characters)}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PLATFORM_FEE_RATE: "0.10"
+      PUBLIC_APP_URL: http://localhost:8080
+    ports:
+      - "7071:80"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      azurite:
+        condition: service_started
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
 volumes:
   marketplace-postgres:
   marketplace-azurite:
