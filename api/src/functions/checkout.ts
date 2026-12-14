@@ -129,7 +129,7 @@ app.http('createCheckoutSession', {
     const appUrl = getPublicAppUrl();
     const stripeSession = await stripeOperation(() => stripe.checkout.sessions.create({
       mode: 'payment',
-      ui_mode: 'hosted_page',
+      ui_mode: 'form',
       customer_email: user.email,
       client_reference_id: user.id,
       line_items: lineItems,
@@ -138,19 +138,22 @@ app.http('createCheckoutSession', {
         transfer_group: localSessionId,
         metadata: { marketplace_checkout_session_id: localSessionId },
       },
-      success_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${appUrl}/cart?checkout=cancelled`,
-      integration_identifier: integrationIdentifier(),
+      billing_address_collection: 'auto',
+      phone_number_collection: { enabled: false },
+      automatic_tax: { enabled: false },
+      submit_type: 'auto',
+      return_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+      integration_identifier: 'custom_embedded_web_0001',
     }));
     await database.update<CheckoutSessionRecord>('checkoutSessions', localSessionId, {
       stripeSessionId: stripeSession.id,
     });
 
-    if (!stripeSession.url) throw new PaymentRequiredError('Stripe did not return a checkout URL');
+    if (!stripeSession.client_secret) throw new PaymentRequiredError('Stripe did not return a checkout client secret');
     return {
       status: 201,
       jsonBody: {
-        url: stripeSession.url,
+        client_secret: stripeSession.client_secret,
         checkoutSessionId: localSessionId,
         platformFeeRate: getPlatformFeeRate(),
       },
