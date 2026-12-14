@@ -110,7 +110,7 @@ export interface CheckoutInput {
 }
 
 export interface CheckoutSessionResult {
-  url: string;
+  client_secret: string;
   checkoutSessionId: string;
   platformFeeRate: number;
 }
