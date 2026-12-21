@@ -44,6 +44,12 @@ export async function stripeOperation<T>(operation: () => Promise<T>): Promise<T
   }
 }
 
+/** True when an object is not in this Stripe account, for example because it was made in an earlier sandbox. */
+export function isMissingInStripe(error: unknown, object: string): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'resource_missing'
+    && error instanceof Error && error.message.includes(`No such ${object}`);
+}
+
 /** Turns Stripe Tax setup and address failures into errors the buyer or operator can act on. */
 export async function stripeTaxOperation<T>(operation: () => Promise<T>): Promise<T> {
   try {

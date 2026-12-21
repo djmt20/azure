@@ -48,6 +48,23 @@ export function splitSellerPayouts(lines: PayoutLine[], rule: ShippingRule, feeR
   ));
 }
 
+/** The split fixed when the buyer checked out, which Stripe keeps with the payment. */
+export function agreedPayouts(lines: PayoutLine[], metadata: Stripe.Metadata): Map<string, number> {
+  return splitSellerPayouts(
+    lines,
+    { perSellerCents: Number(metadata.shipping_per_seller_cents), freeOverCents: Number(metadata.shipping_free_over_cents) },
+    Number(metadata.platform_fee_rate),
+  );
+}
+
+/** Carries the reason each order is still unpaid, by order ID. */
+export class PayoutError extends Error {
+  constructor(message: string, readonly reasons: Map<string, string>) {
+    super(message);
+    this.name = 'PayoutError';
+  }
+}
+
 /** Takes back whatever is left of a transfer. Does nothing if it has already been reversed. */
 export async function reverseTransfer(stripe: Stripe, transferId: string): Promise<void> {
   const isReversed = async () => (await stripe.transfers.retrieve(transferId)).reversed;
@@ -81,6 +98,15 @@ export async function paySellers(options: {
     expand: ['latest_charge.balance_transaction'],
   });
   const charge = paymentIntent.latest_charge;
+  if (charge && typeof charge === 'object') {
+    if (charge.refunded) {
+      // Refunded in the Stripe Dashboard, so there is nothing left to share.
+      for (const order of unpaid) await database.update<Order>('orders', order.id, { payoutStatus: 'not_required' });
+      getLogger('payouts').warn({ checkoutSessionId }, 'Payment was refunded in Stripe; sellers will not be paid');
+      return;
+    }
+    if (charge.disputed) throw new Error('The buyer has disputed this payment with their bank, so the payout is on hold');
+  }
   const settled = typeof charge === 'object' ? charge?.balance_transaction : undefined;
   if (!charge || typeof charge !== 'object' || !settled || typeof settled !== 'object') {
     throw new Error(`Charge for checkout ${checkoutSessionId} has not settled yet; seller payouts will be retried`);
@@ -88,7 +114,7 @@ export async function paySellers(options: {
 
   // Idempotency keys expire, so also look for transfers made by an earlier attempt.
   const existing = await stripe.transfers.list({ transfer_group: checkoutSessionId, limit: 100 });
-  const failed: string[] = [];
+  const failed = new Map<string, string>();
   for (const order of unpaid) {
     try {
       const amount = payouts.get(order.sellerId) ?? 0;
@@ -124,11 +150,11 @@ export async function paySellers(options: {
       }
     } catch (error) {
       // One seller's problem must not stop the others from being paid.
-      failed.push(order.sellerId);
+      failed.set(order.id, error instanceof Error ? error.message : String(error));
       getLogger('payouts').error({ err: error, checkoutSessionId, orderId: order.id, sellerId: order.sellerId }, 'Seller payout failed');
     }
   }
-  if (failed.length > 0) {
-    throw new Error(`${failed.length} seller payout(s) failed for checkout ${checkoutSessionId}; they will be retried`);
+  if (failed.size > 0) {
+    throw new PayoutError(`${failed.size} seller payout(s) failed for checkout ${checkoutSessionId}; they will be retried`, failed);
   }
 }
