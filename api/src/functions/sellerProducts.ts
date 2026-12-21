@@ -55,7 +55,7 @@ app.http('createSellerProduct', {
     // Products belong to the platform; metadata links each one to its seller's connected account.
     const stripeProduct = await stripeOperation(() => getStripeClient().products.create({
       name: input.name,
-      description: input.description,
+      description: input.description || undefined,
       default_price_data: { unit_amount: Math.round(input.price * 100), currency: 'usd' },
       metadata: { marketplace_product_id: productId, marketplace_seller_id: seller.id, connected_account_id: seller.stripeAccountId! },
     }, { idempotencyKey: `product-${productId}` }));

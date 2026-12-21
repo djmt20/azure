@@ -94,7 +94,18 @@ describe('Stripe Connect integration', () => {
     await database.create('sellers', { id: sellerId, userId, displayName: 'Maker', stripeAccountId: 'acct_seller' });
     mocks.accountRetrieve.mockResolvedValue(readyAccount);
     mocks.customerCreate.mockResolvedValue({ id: 'cus_test' });
-    mocks.checkoutCreate.mockResolvedValue({ id: 'cs_test', url: 'https://checkout.stripe.test/session' });
+    // Like Stripe, refuse an empty description: it has to be left out instead.
+    const refuseEmpty = (description?: string) => {
+      if (description === '') throw new Error('You passed an empty string for description');
+    };
+    mocks.checkoutCreate.mockImplementation(async ({ line_items: lines = [] }: any) => {
+      lines.forEach((line: any) => refuseEmpty(line.price_data.product_data.description));
+      return { id: 'cs_test', url: 'https://checkout.stripe.test/session' };
+    });
+    mocks.productCreate.mockImplementation(async ({ description }: any) => {
+      refuseEmpty(description);
+      return { id: 'prod_new' };
+    });
   });
 
   it.each([['CA', 'ca'], ['US', 'us']])('creates a recipient account in %s and persists its mapping', async (country, stripeCountry) => {
@@ -148,6 +159,12 @@ describe('Stripe Connect integration', () => {
     expect(response.jsonBody.product.stripeProductId).toBe('prod_new');
   });
 
+  it('creates a product that has no description', async () => {
+    const response = await invoke('createSellerProduct', { name: 'Bowl', slug: 'bowl', category: 'Home', description: '  ', price: 12.5, inventory: 3 });
+    expect(response.status).toBe(201);
+    expect(response.jsonBody.product.description).toBe('');
+  });
+
   describe('multi-seller checkout', () => {
     const otherSellerId = '00000000-0000-4000-8000-000000000005';
     const otherProductId = '00000000-0000-4000-8000-000000000006';
@@ -189,6 +206,13 @@ describe('Stripe Connect integration', () => {
         shipping: { name: 'Buyer', address: expect.objectContaining({ line1: '1 Main', state: 'CA', postal_code: '90001', country: 'US' }) },
         tax: { validate_location: 'immediately' },
       }));
+    });
+
+    it('leaves out the description of a product that has none', async () => {
+      expect((await invoke('createCheckoutSession', body)).status).toBe(201);
+      const [bowl, cup] = mocks.checkoutCreate.mock.calls[0][0].line_items.map((line: any) => line.price_data.product_data.description);
+      expect(bowl).toBe('Clay');
+      expect(cup).toBeUndefined();
     });
 
     it('names the seller who cannot be paid and charges nobody', async () => {
