@@ -99,7 +99,7 @@ Run the migration after updating. Sellers can create a profile, choose their bus
 
 Payments use [separate charges and transfers](https://docs.stripe.com/connect/separate-charges-and-transfers). The buyer pays the platform once; when Stripe confirms the payment, the webhook saves one order per seller and then transfers each seller's share from that charge, in the currency it settled in. If a transfer fails, the order stays saved with `payout_status = 'pending'`, the webhook returns an error, and Stripe's redelivery pays only the sellers still waiting. Check for orders still pending after Stripe stops retrying (about three days in live mode).
 
-Only an admin can refund an order. Sellers ask for one from **Customer orders** in their dashboard, and nothing moves until an admin approves it there. Admins see waiting requests first, and can also refund without a request. Requests are not emailed, so check the dashboard. A refund covers one seller's whole order, so the rest of a mixed cart is unaffected. The seller's transfer is reversed first, then the buyer gets back their products, that seller's shipping and the tax on both. The platform gives up its fee and does not get Stripe's processing fee back. If the seller's Stripe balance is too low, nothing is refunded and the admin is asked to try again later. Unshipped orders are cancelled and their items return to stock. An order left at `payment_status = 'refunding'` was interrupted, and **Finish refund** continues it. `refund_failed` means the buyer's bank rejected the refund. Stripe cannot refund that card again: the money returns to the platform's Stripe balance, so pay the buyer another way, then choose **Mark as repaid** as an admin.
+Only an admin can refund an order. Sellers ask for one from **Customer orders** in their dashboard, and nothing moves until an admin approves it there. Admins see waiting requests first, and can also refund without a request. See [Refund Emails](#refund-emails) for who is told. A refund covers one seller's whole order, so the rest of a mixed cart is unaffected. The seller's transfer is reversed first, then the buyer gets back their products, that seller's shipping and the tax on both. The platform gives up its fee and does not get Stripe's processing fee back. If the seller's Stripe balance is too low, nothing is refunded and the admin is asked to try again later. Unshipped orders are cancelled and their items return to stock. An order left at `payment_status = 'refunding'` was interrupted, and **Finish refund** continues it. `refund_failed` means the buyer's bank rejected the refund. Stripe cannot refund that card again: the money returns to the platform's Stripe balance, so pay the buyer another way, then choose **Mark as repaid** as an admin.
 
 Refund from the marketplace, not the Stripe Dashboard: Dashboard refunds do not reverse the seller's transfer or update the order. Orders paid before multi-seller carts are the exception and must be refunded in Stripe.
 
@@ -118,6 +118,12 @@ stripe listen --events 'v2.core.account[requirements].updated,v2.core.account[co
 Forward straight to the API, changing `7071` if yours uses another port. Vite sends `/api` to the live site unless `VITE_API_PROXY_TARGET` is set, so do not forward webhooks through it.
 
 For local development set `VITE_API_PROXY_TARGET=http://localhost:7071` when starting Vite. Existing products without Stripe product IDs remain in the local catalog; newly created listings are also created on the platform Stripe account. Account requirements and transfer readiness are fetched from Stripe, not stored locally.
+
+## Refund Emails
+
+Every admin is emailed when a seller asks for a refund, and the seller is emailed when it is approved or declined. Buyers are not emailed. If an email fails, the problem is logged and the refund is unaffected, so the dashboard is always the full list.
+
+Emails go through Azure Communication Services, using the API's managed identity. `infra/modules/email.bicep` creates the service and an Azure-provided sender address, which has low sending limits. Set its outputs on the function app as `EMAIL_ENDPOINT` and `EMAIL_FROM`. Without both settings, as in local development, no email is sent.
 
 ## Database Schema
 
@@ -155,6 +161,7 @@ The `infra/` directory contains Bicep templates for the Azure resources. Store p
 - `STRIPE_WEBHOOK_SECRET`
 - `STRIPE_CONNECT_WEBHOOK_SECRET`
 - `PUBLIC_APP_URL`
+- `EMAIL_ENDPOINT` and `EMAIL_FROM` (optional)
 
 The Stripe secret and webhook signing secret must remain server-side. Never expose them through the React application or commit them to Git.
 

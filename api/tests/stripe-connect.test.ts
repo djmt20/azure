@@ -22,9 +22,11 @@ const mocks = vi.hoisted(() => ({
   refundList: vi.fn(),
   sessionRetrieve: vi.fn(),
   lineItemList: vi.fn(),
+  sendEmail: vi.fn(),
 }));
 
 vi.mock('@azure/functions', () => ({ app: { http: (name: string, options: any) => mocks.handlers.set(name, options.handler) } }));
+vi.mock('../src/services/email.js', () => ({ sendEmail: mocks.sendEmail }));
 vi.mock('../src/services/registry.js', () => ({ getServices: () => mocks.services.current }));
 vi.mock('../src/services/payments.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/services/payments.js')>(),
@@ -327,6 +329,53 @@ describe('Stripe Connect integration', () => {
         asAdmin();
         expect((await refund()).jsonBody.order.paymentStatus).toBe('refunded');
         expect((await cancel()).status).toBe(409);
+      });
+
+      it('emails admins about a request, and the seller about the decision', async () => {
+        await database.create('users', { id: userId, email: 'maker@example.test' });
+        await database.create('adminUsers', { id: 'admin-1', email: 'one@example.test' });
+        await database.create('adminUsers', { id: 'admin-2', email: 'two@example.test' });
+        const sent = () => mocks.sendEmail.mock.calls.map(([message]) => message);
+        asSeller();
+        await refund();
+        await refund();
+        expect(sent()).toEqual([expect.objectContaining({ to: ['one@example.test', 'two@example.test'], subject: `Refund request for order ${orderId.slice(0, 8)}` })]);
+        expect(sent()[0].text).toContain('Maker has asked');
+        expect(sent()[0].text).toContain('Bowl × 1');
+        expect(sent()[0].text).toContain('https://marketplace.example/seller/dashboard?view=orders');
+        asAdmin();
+        await cancel();
+        expect(sent()[1]).toMatchObject({ to: ['maker@example.test'], subject: expect.stringContaining('declined') });
+        await refund();
+        await refund();
+        expect(sent()).toHaveLength(3);
+        expect(sent()[2]).toMatchObject({ to: ['maker@example.test'], subject: expect.stringContaining('was refunded') });
+        expect(sent()[2].text).toContain('$29.38');
+        expect(sent()[2].text).toContain('payout for this order was taken back');
+      });
+
+      it('does not email anyone when the seller withdraws, or when a refund does not go through', async () => {
+        await database.create('users', { id: userId, email: 'maker@example.test' });
+        asSeller();
+        await refund();
+        mocks.sendEmail.mockClear();
+        await cancel();
+        asAdmin();
+        mocks.reversalCreate.mockRejectedValueOnce(Object.assign(new Error('insufficient funds'), { type: 'StripeInvalidRequestError' }));
+        expect((await refund()).status).toBe(409);
+        expect(mocks.sendEmail).not.toHaveBeenCalled();
+      });
+
+      it('still records and makes refunds when email is down', async () => {
+        await database.create('users', { id: userId, email: 'maker@example.test' });
+        await database.create('adminUsers', { id: 'admin-1', email: 'one@example.test' });
+        mocks.sendEmail.mockRejectedValue(new Error('email is down'));
+        asSeller();
+        expect((await refund()).status).toBe(202);
+        asAdmin();
+        expect((await refund()).jsonBody.order.paymentStatus).toBe('refunded');
+        expect(mocks.sendEmail).toHaveBeenCalledTimes(2);
+        expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
       });
 
       it('never lets a seller move money, whatever state the refund is in', async () => {
