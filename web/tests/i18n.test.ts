@@ -44,11 +44,15 @@ describe('phrases', () => {
 describe('formats', () => {
   const english = createTranslation('en', ['en-CA']);
   const french = createTranslation('fr', ['en-CA']);
+  it('says US dollars whatever region the browser is set to', () => {
+    for (const region of ['en-US', 'en-CA', 'en-GB', 'en-AU']) expect(createTranslation('en', [region]).money(20)).toBe('US$20.00');
+    for (const region of ['fr-CA', 'fr-FR', 'fr-BE']) expect(plain(createTranslation('fr', [region]).money(20))).toBe('20,00 $ US');
+  });
   it('writes prices the way each language does', () => {
-    expect(english.money(1234.5)).toBe('$1,234.50');
-    expect(plain(french.money(1234.5))).toBe('1 234,50 $');
-    expect(english.wholeMoney(6)).toBe('$6');
-    expect(plain(french.wholeMoney(6))).toBe('6 $');
+    expect(english.money(1234.5)).toBe('US$1,234.50');
+    expect(plain(french.money(1234.5))).toBe('1 234,50 $ US');
+    expect(english.wholeMoney(6)).toBe('US$6');
+    expect(plain(french.wholeMoney(6))).toBe('6 $ US');
   });
   it('writes dates in each language', () => {
     expect(french.date('2026-08-21T12:00:00Z')).toContain('août');

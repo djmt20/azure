@@ -258,7 +258,7 @@ export const fr: Messages = {
     slug: 'Adresse web du produit',
     category: 'Catégorie',
     price: 'Prix',
-    priceField: 'Prix ($)',
+    priceField: 'Prix ($\u00a0US)',
     inventory: 'Stock',
     imageUrl: 'Adresse web de l’image',
     description: 'Description',

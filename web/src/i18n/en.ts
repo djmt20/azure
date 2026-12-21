@@ -257,7 +257,7 @@ export const en = {
     slug: 'URL slug',
     category: 'Category',
     price: 'Price',
-    priceField: 'Price ($)',
+    priceField: 'Price (US$)',
     inventory: 'Inventory',
     imageUrl: 'Image URL',
     description: 'Description',

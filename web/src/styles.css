@@ -268,7 +268,7 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 
 @media (max-width: 1200px) {
   .data-table th, .data-table td { padding-left: 10px; padding-right: 10px; }
-  .seller-product-cell { min-width: 190px; }
+  .seller-product-cell { min-width: 160px; }
 }
 @media (max-width: 1024px) {
   .primary-nav .nav-tagline { display: none; }

@@ -32,6 +32,9 @@ export function createTranslation(language: Language, browserLanguages: readonly
   const price = (digits?: number) => new Intl.NumberFormat(locale, {
     style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: digits, maximumFractionDigits: digits,
   });
+  // Browsers name the currency differently from one region to the next, and often just write $.
+  // Shoppers in Canada need to see that these are US dollars.
+  const inUsDollars = (amount: string) => (language === 'fr' ? `${amount}\u00a0US` : `US${amount}`);
   const exact = price();
   const whole = price(0);
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
@@ -39,8 +42,8 @@ export function createTranslation(language: Language, browserLanguages: readonly
   return {
     language,
     t,
-    money: (amount: number) => exact.format(amount),
-    wholeMoney: (amount: number) => whole.format(amount),
+    money: (amount: number) => inUsDollars(exact.format(amount)),
+    wholeMoney: (amount: number) => inUsDollars(whole.format(amount)),
     date: (value: string) => dates.format(new Date(value)),
     /** What to tell the reader about a failure; `fallback` says which action failed. */
     errorText: (reason: unknown, fallback: string): string => {
