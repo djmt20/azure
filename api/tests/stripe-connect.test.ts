@@ -25,7 +25,10 @@ const mocks = vi.hoisted(() => ({
   sendEmail: vi.fn(),
 }));
 
-vi.mock('@azure/functions', () => ({ app: { http: (name: string, options: any) => mocks.handlers.set(name, options.handler) } }));
+vi.mock('@azure/functions', () => ({ app: {
+  http: (name: string, options: any) => mocks.handlers.set(name, options.handler),
+  timer: (name: string, options: any) => mocks.handlers.set(name, options.handler),
+} }));
 vi.mock('../src/services/email.js', () => ({ sendEmail: mocks.sendEmail }));
 vi.mock('../src/services/registry.js', () => ({ getServices: () => mocks.services.current }));
 vi.mock('../src/services/payments.js', async (importOriginal) => ({
@@ -56,6 +59,7 @@ await import('../src/functions/refundSellerOrder.js');
 await import('../src/functions/settleRejectedRefund.js');
 await import('../src/functions/listSellerOrders.js');
 await import('../src/functions/listOrders.js');
+await import('../src/functions/checkSellerPayouts.js');
 await import('../src/functions/updateSellerOrder.js');
 const { SHIPPING_RULE, shippingBySeller, splitSellerPayouts } = await import('../src/services/payouts.js');
 
@@ -256,6 +260,85 @@ describe('Stripe Connect integration', () => {
       expect(mocks.transferCreate).not.toHaveBeenCalled();
       expect((await deliver()).status).toBe(200);
       expect(mocks.transferCreate).toHaveBeenCalledTimes(2);
+    });
+
+    describe('stuck payouts', () => {
+      const check = () => mocks.handlers.get('checkSellerPayouts')!({}, {});
+      const order = () => database.findOne<any>('orders', { sellerId });
+      const emails = () => mocks.sendEmail.mock.calls.map(([message]) => message);
+      const failFor = (account: string) => mocks.transferCreate.mockImplementation(async (params: any) => {
+        if (params.destination === account) throw new Error('Your destination account needs to have transfers enabled');
+        return { id: 'tr_ok' };
+      });
+
+      beforeEach(async () => {
+        mocks.sendEmail.mockReset();
+        mocks.sendEmail.mockResolvedValue(true);
+        await database.create('adminUsers', { id: 'admin-1', email: 'one@example.test' });
+        await invoke('createCheckoutSession', body);
+        failFor('acct_seller');
+        await deliver();
+        mocks.sessionRetrieve.mockResolvedValue({ id: 'cs_test', metadata: mocks.checkoutCreate.mock.calls[0][0].metadata });
+        await database.update('orders', (await order()).id, { createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString() });
+        mocks.transferCreate.mockClear();
+      });
+
+      it('pays a seller whose problem is fixed, and emails nobody', async () => {
+        mocks.transferCreate.mockResolvedValue({ id: 'tr_late' });
+        await check();
+        // $20 product - $2 fee + $6 shipping, at 1.44085, as agreed at checkout.
+        expect(mocks.transferCreate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ amount: 3458, destination: 'acct_seller' }), expect.anything());
+        expect(await order()).toMatchObject({ payoutStatus: 'transferred', stripeTransferId: 'tr_late' });
+        expect(emails()).toHaveLength(0);
+      });
+
+      it('emails admins who is still unpaid, how much and why, every day until it is fixed', async () => {
+        await check();
+        await check();
+        expect(emails()).toHaveLength(2);
+        expect(emails()[0]).toMatchObject({ to: ['one@example.test'], subject: '1 seller payout is stuck' });
+        for (const text of ['Seller: Maker', (await order()).id, 'Owed: $24.00', 'needs to have transfers enabled']) expect(emails()[0].text).toContain(text);
+        expect(emails()[0].text).not.toContain('Other');
+        expect((await order()).payoutStatus).toBe('pending');
+      });
+
+      it('gives new orders time to be paid the usual way', async () => {
+        await database.update('orders', (await order()).id, { createdAt: new Date().toISOString() });
+        // The in-memory database keeps createdAt, so this order is now a few milliseconds old.
+        await check();
+        expect(mocks.transferCreate).not.toHaveBeenCalled();
+        expect(emails()).toHaveLength(0);
+      });
+
+      it('ignores orders from another Stripe account', async () => {
+        mocks.sessionRetrieve.mockRejectedValue(Object.assign(new Error('No such checkout.session: cs_test'), { code: 'resource_missing' }));
+        await check();
+        expect(mocks.transferCreate).not.toHaveBeenCalled();
+        expect(emails()).toHaveLength(0);
+      });
+
+      it('reports the rest when Stripe cannot be reached for one', async () => {
+        mocks.sessionRetrieve.mockRejectedValue(new Error('connection lost'));
+        await check();
+        expect(emails()[0].text).toContain('Reason: connection lost');
+      });
+
+      it('does not pay a seller after the buyer was refunded in Stripe', async () => {
+        mocks.transferCreate.mockResolvedValue({ id: 'tr_wrong' });
+        mocks.paymentIntentRetrieve.mockResolvedValue({ latest_charge: { ...settled, refunded: true } });
+        await check();
+        expect(mocks.transferCreate).not.toHaveBeenCalled();
+        expect((await order()).payoutStatus).toBe('not_required');
+        expect(emails()).toHaveLength(0);
+      });
+
+      it('holds the payout, and says so, while the payment is disputed', async () => {
+        mocks.transferCreate.mockResolvedValue({ id: 'tr_wrong' });
+        mocks.paymentIntentRetrieve.mockResolvedValue({ latest_charge: { ...settled, disputed: true } });
+        await check();
+        expect(mocks.transferCreate).not.toHaveBeenCalled();
+        expect(emails()[0].text).toContain('disputed');
+      });
     });
 
     describe('refunds', () => {
@@ -465,6 +548,13 @@ describe('Stripe Connect integration', () => {
         expect(response.jsonBody.error.message).toContain(message);
         expect(mocks.reversalCreate).not.toHaveBeenCalled();
         expect((await order()).paymentStatus).toBe('paid');
+      });
+
+      it('explains an order paid through another Stripe account', async () => {
+        mocks.sessionRetrieve.mockRejectedValue(Object.assign(new Error('No such checkout.session: cs_test'), { code: 'resource_missing' }));
+        const response = await refund();
+        expect(response.status).toBe(409);
+        expect(response.jsonBody.error.message).toContain('different Stripe account');
       });
 
       it('sends orders from the older checkout to Stripe', async () => {

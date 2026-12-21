@@ -3,6 +3,7 @@ import type { Order, OrderItem, Product } from '../../../shared/types/entities.j
 import { ConflictError } from '../errors/errorTypes.js';
 import { getLogger } from '../logger.js';
 import type { IDatabaseService } from './database.js';
+import { isMissingInStripe } from './payments.js';
 import { reverseTransfer } from './payouts.js';
 
 const FINISH_IN_STRIPE = 'Refund it in the Stripe Dashboard instead.';
@@ -43,7 +44,12 @@ export async function refundOrder(options: {
     : null;
   if (!checkout?.stripeSessionId || !order.stripePaymentIntentId) throw new ConflictError('This order has no Stripe payment to refund');
 
-  const session = await stripe.checkout.sessions.retrieve(checkout.stripeSessionId);
+  const session = await stripe.checkout.sessions.retrieve(checkout.stripeSessionId).catch((error: unknown) => {
+    if (isMissingInStripe(error, 'checkout.session')) {
+      throw new ConflictError('This order was paid through a different Stripe account, such as an earlier test one, so it cannot be refunded here');
+    }
+    throw error;
+  });
   const { latest_charge: charge } = await stripe.paymentIntents.retrieve(order.stripePaymentIntentId, {
     expand: ['latest_charge'],
   });

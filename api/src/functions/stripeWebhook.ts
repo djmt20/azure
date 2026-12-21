@@ -6,7 +6,7 @@ import { BadRequestError, NotFoundError } from '../errors/errorTypes.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { getServices } from '../services/registry.js';
 import { getConnectWebhookSecret, getStripeClient, getWebhookSecret } from '../services/payments.js';
-import { paySellers, splitSellerPayouts } from '../services/payouts.js';
+import { agreedPayouts, paySellers } from '../services/payouts.js';
 import { markRefundRejected } from '../services/refunds.js';
 import { getLogger } from '../logger.js';
 
@@ -95,14 +95,7 @@ app.http('stripeWebhook', {
         stripe,
         checkoutSessionId: checkoutSession.id,
         paymentIntentId,
-        payouts: splitSellerPayouts(
-          items,
-          {
-            perSellerCents: Number(stripeSession.metadata!.shipping_per_seller_cents),
-            freeOverCents: Number(stripeSession.metadata!.shipping_free_over_cents),
-          },
-          Number(stripeSession.metadata!.platform_fee_rate),
-        ),
+        payouts: agreedPayouts(items, stripeSession.metadata!),
       });
     };
     if (alreadyFulfilled) {
