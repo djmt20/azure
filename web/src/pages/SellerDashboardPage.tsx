@@ -287,13 +287,13 @@ export function SellerDashboardPage() {
 
   return (
     <div className="dashboard-layout">
-      <aside className="seller-sidebar">
+      <aside className="seller-sidebar" aria-label="Seller workspace">
         <span className="eyebrow">Your studio</span>
-        <Button appearance="subtle" icon={<StoreMicrosoftRegular />} className={view === 'overview' ? 'sidebar-selected' : ''} onClick={() => setView('overview')}>Overview</Button>
-        <Button appearance="subtle" icon={<BoxRegular />} className={view === 'listings' ? 'sidebar-selected' : ''} onClick={() => setView('listings')}>Listings</Button>
-        <Button appearance="subtle" icon={<ArrowUpRightRegular />} className={view === 'orders' ? 'sidebar-selected' : ''} onClick={() => setView('orders')}>Customer orders</Button>
+        <Button appearance="subtle" icon={<StoreMicrosoftRegular />} className={view === 'overview' ? 'sidebar-selected' : ''} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => setView('overview')}>Overview</Button>
+        <Button appearance="subtle" icon={<BoxRegular />} className={view === 'listings' ? 'sidebar-selected' : ''} aria-current={view === 'listings' ? 'page' : undefined} onClick={() => setView('listings')}>Listings</Button>
+        <Button appearance="subtle" icon={<ArrowUpRightRegular />} className={view === 'orders' ? 'sidebar-selected' : ''} aria-current={view === 'orders' ? 'page' : undefined} onClick={() => setView('orders')}>Customer orders</Button>
         <span className="eyebrow sidebar-subhead">Account</span>
-        <Button appearance="subtle" icon={<StoreMicrosoftRegular />} onClick={() => window.location.assign('/')}>Storefront</Button>
+        <Button appearance="subtle" icon={<StoreMicrosoftRegular />} className="sidebar-storefront" onClick={() => window.location.assign('/')}>Storefront</Button>
         <div className="seller-sidebar-note"><span className="maker-avatar">{isAdmin ? 'AD' : dashboard.storefront.slice(0, 2).toUpperCase()}</span><span>{dashboard.storefront}<small>{isAdmin ? 'Admin account' : 'Maker account'}</small></span></div>
       </aside>
       <main className="dashboard-main">
@@ -344,18 +344,18 @@ export function SellerDashboardPage() {
               <div><span className="eyebrow">From your storefront</span><h2 id="listings-heading">Your listings</h2><p className="seller-listings-hint">Use Edit details to update product information, price, inventory, or image.</p></div>
               <Text className="muted">{products.length} products</Text>
             </div>
-            <div className="table-scroll"><table className="data-table seller-products-table">
-              <thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Inventory</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
-              <tbody>
-                {products.map((product) => <tr key={product.id}>
-                  <td><button type="button" className="seller-product-cell seller-product-cell-button" onClick={() => openEdit(product)} aria-label={`Edit details for ${product.name}`}>{product.image ? <img src={product.image} alt="" /> : <span className="seller-product-placeholder" aria-hidden="true">{product.name.slice(0, 2).toUpperCase()}</span>}<div><strong>{product.name}</strong><small>/{product.slug}</small></div></button></td>
-                  <td>{product.category}</td>
-                  <td>${product.price.toFixed(2)}</td>
-                  <td>{product.inventory}</td>
-                  <td><Badge appearance="tint" color={product.inventory > 0 ? 'success' : 'warning'}>{product.inventory > 0 ? 'Live' : 'Out of stock'}</Badge></td>
-                  <td><div className="seller-product-actions"><Button appearance="secondary" size="small" icon={<EditRegular />} aria-label={`Edit details for ${product.name}`} onClick={() => openEdit(product)}>Edit details</Button><Button appearance="subtle" size="small" icon={<DeleteRegular />} className="seller-remove-product" aria-label={`Delete ${product.name}`} disabled={deletingId === product.id} onClick={() => void removeProduct(product)}>{deletingId === product.id ? 'Deleting…' : 'Delete'}</Button></div></td>
+            <div className="table-scroll"><table role="table" className="data-table seller-products-table">
+              <thead role="rowgroup"><tr role="row"><th role="columnheader">Product</th><th role="columnheader">Category</th><th role="columnheader">Price</th><th role="columnheader">Inventory</th><th role="columnheader">Status</th><th role="columnheader"><span className="sr-only">Actions</span></th></tr></thead>
+              <tbody role="rowgroup">
+                {products.map((product) => <tr role="row" key={product.id}>
+                  <td role="cell"><button type="button" className="seller-product-cell seller-product-cell-button" onClick={() => openEdit(product)} aria-label={`Edit details for ${product.name}`}>{product.image ? <img src={product.image} alt="" /> : <span className="seller-product-placeholder" aria-hidden="true">{product.name.slice(0, 2).toUpperCase()}</span>}<div><strong>{product.name}</strong><small>/{product.slug}</small></div></button></td>
+                  <td role="cell" data-label="Category">{product.category}</td>
+                  <td role="cell" data-label="Price">${product.price.toFixed(2)}</td>
+                  <td role="cell" data-label="Inventory">{product.inventory}</td>
+                  <td role="cell" data-label="Status"><Badge appearance="tint" color={product.inventory > 0 ? 'success' : 'warning'}>{product.inventory > 0 ? 'Live' : 'Out of stock'}</Badge></td>
+                  <td role="cell"><div className="seller-product-actions"><Button appearance="secondary" size="small" icon={<EditRegular />} aria-label={`Edit details for ${product.name}`} onClick={() => openEdit(product)}>Edit details</Button><Button appearance="subtle" size="small" icon={<DeleteRegular />} className="seller-remove-product" aria-label={`Delete ${product.name}`} disabled={deletingId === product.id} onClick={() => void removeProduct(product)}>{deletingId === product.id ? 'Deleting…' : 'Delete'}</Button></div></td>
                 </tr>)}
-                {products.length === 0 && <tr><td colSpan={6} className="no-orders">No products yet. Add your first listing to start selling.</td></tr>}
+                {products.length === 0 && <tr role="row"><td role="cell" colSpan={6} className="no-orders">No products yet. Add your first listing to start selling.</td></tr>}
               </tbody>
             </table></div>
           </section>
@@ -371,11 +371,11 @@ export function SellerDashboardPage() {
         {view === 'orders' && (
           <section>
             <div className="section-heading dashboard-orders-heading"><div><span className="eyebrow">From your storefront</span><h2>Recent orders</h2></div></div>
-            <div className="table-scroll"><table className="data-table">
-              <thead><tr><th>Order</th><th>Buyer</th><th>Product</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
-              <tbody>
-                {dashboard.orders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.buyer}</td><td>{order.product}{isAdmin && <small className="order-refund-note">Sold by {order.seller} · ${order.total.toFixed(2)} before shipping and tax</small>}</td><td><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{order.status}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} to buyer</small>}{order.status === 'Refund requested' && !isAdmin && <small className="order-refund-note">Waiting for the marketplace to approve it.</small>}{order.status === 'Refund rejected' && <small className="order-refund-note">The buyer’s bank rejected ${(order.refundedTotal ?? 0).toFixed(2)}. {isAdmin ? 'It is back in your Stripe balance: repay them another way.' : 'The marketplace needs to repay them another way.'}</small>}</td><td><div className="seller-product-actions">{refundActions(order)}</div></td></tr>)}
-                {dashboard.orders.length === 0 && <tr><td colSpan={5} className="no-orders">No orders have been placed with this storefront yet.</td></tr>}
+            <div className="table-scroll"><table role="table" className="data-table">
+              <thead role="rowgroup"><tr role="row"><th role="columnheader">Order</th><th role="columnheader">Buyer</th><th role="columnheader">Product</th><th role="columnheader">Status</th><th role="columnheader"><span className="sr-only">Actions</span></th></tr></thead>
+              <tbody role="rowgroup">
+                {dashboard.orders.map((order) => <tr role="row" key={order.id}><td role="cell" data-label="Order">#{order.id}</td><td role="cell" data-label="Buyer">{order.buyer}</td><td role="cell" data-label="Product">{order.product}{isAdmin && <small className="order-refund-note">Sold by {order.seller} · ${order.total.toFixed(2)} before shipping and tax</small>}</td><td role="cell" data-label="Status"><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{order.status}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} to buyer</small>}{order.status === 'Refund requested' && !isAdmin && <small className="order-refund-note">Waiting for the marketplace to approve it.</small>}{order.status === 'Refund rejected' && <small className="order-refund-note">The buyer’s bank rejected ${(order.refundedTotal ?? 0).toFixed(2)}. {isAdmin ? 'It is back in your Stripe balance: repay them another way.' : 'The marketplace needs to repay them another way.'}</small>}</td><td role="cell"><div className="seller-product-actions">{refundActions(order)}</div></td></tr>)}
+                {dashboard.orders.length === 0 && <tr role="row"><td role="cell" colSpan={5} className="no-orders">No orders have been placed with this storefront yet.</td></tr>}
               </tbody>
             </table></div>
           </section>

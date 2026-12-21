@@ -59,13 +59,13 @@ export function OrdersPage() {
         {filters.map((item) => <Tab key={item} value={item}>{item}</Tab>)}
       </TabList>
       {error && <p role="alert" className="form-error">{error}</p>}
-      <div className="table-scroll"><table className="data-table orders-table">
-        <thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
-        <tbody>
+      <div className="table-scroll"><table role="table" className="data-table orders-table">
+        <thead role="rowgroup"><tr role="row"><th role="columnheader">Order</th><th role="columnheader">Date</th><th role="columnheader">Items</th><th role="columnheader">Total</th><th role="columnheader">Status</th></tr></thead>
+        <tbody role="rowgroup">
           {visibleOrders.map((order) => (
-            <tr key={order.id}><td><strong>#{order.id}</strong></td><td>{order.date}</td><td>{order.items}</td><td>${order.total.toFixed(2)}{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} refunded with shipping and tax</small>}</td><td><Badge appearance="tint" color={order.status === 'Delivered' ? 'success' : order.status === 'Preparing' ? 'warning' : 'informative'}>{order.status}</Badge>{order.status === 'Refund rejected' && <small className="order-refund-note">Your bank rejected it. The marketplace needs to repay you another way.</small>}</td></tr>
+            <tr role="row" key={order.id}><td role="cell" data-label="Order"><strong>#{order.id}</strong></td><td role="cell" data-label="Date">{order.date}</td><td role="cell" data-label="Items">{order.items}</td><td role="cell" data-label="Total">${order.total.toFixed(2)}{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} refunded with shipping and tax</small>}</td><td role="cell" data-label="Status"><Badge appearance="tint" color={order.status === 'Delivered' ? 'success' : order.status === 'Preparing' ? 'warning' : 'informative'}>{order.status}</Badge>{order.status === 'Refund rejected' && <small className="order-refund-note">Your bank rejected it. The marketplace needs to repay you another way.</small>}</td></tr>
           ))}
-          {visibleOrders.length === 0 && <tr><td colSpan={5} className="no-orders">{orders.length === 0 ? 'You haven’t bought anything yet.' : 'No purchases in this category just yet.'}{orders.length === 0 && sells && <> Looking for orders from your customers? <Link className="text-link" to="/seller/dashboard?view=orders">See customer orders</Link></>}</td></tr>}
+          {visibleOrders.length === 0 && <tr role="row"><td role="cell" colSpan={5} className="no-orders">{orders.length === 0 ? 'You haven’t bought anything yet.' : 'No purchases in this category just yet.'}{orders.length === 0 && sells && <> Looking for orders from your customers? <Link className="text-link" to="/seller/dashboard?view=orders">See customer orders</Link></>}</td></tr>}
         </tbody>
       </table></div>
     </main>
