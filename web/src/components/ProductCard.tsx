@@ -11,7 +11,7 @@ interface ProductCardProps {
 
 export function ProductCard({ product, onAdd }: ProductCardProps) {
   const { t, money } = useI18n();
-  const badgeColor = product.inventory === 0 ? 'warning' : 'success';
+  const inStock = product.inventory > 0;
   return (
     <Card className="product-card">
       <CardPreview className="product-card-image-wrap">
@@ -31,8 +31,8 @@ export function ProductCard({ product, onAdd }: ProductCardProps) {
           <Text className="muted">{product.seller}</Text>
         </div>
         <div className="product-card-bottom">
-          <Badge appearance="tint" color={badgeColor}>{product.inventory > 0 ? t.readyToShip : t.outOfStock}</Badge>
-          <Button appearance="subtle" icon={<AddRegular />} aria-label={t.discover.add(product.name)} onClick={() => onAdd(product)} />
+          <Badge appearance="tint" color={inStock ? 'success' : 'warning'}>{inStock ? t.readyToShip : t.outOfStock}</Badge>
+          {inStock && <Button appearance="subtle" icon={<AddRegular />} aria-label={t.discover.add(product.name)} onClick={() => onAdd(product)} />}
         </div>
       </div>
     </Card>

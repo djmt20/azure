@@ -33,6 +33,7 @@ export function ProductPage({ onAdd }: ProductPageProps) {
   }, [product, language]);
 
   if (!product) return <main className="page-shell">{error ? <p role="alert">{error}</p> : <PageLoading label={t.product.loading} />}</main>;
+  const inStock = product.inventory > 0;
   return (
     <main className="page-shell product-page">
       <Link to="/" className="back-link">{t.product.back}</Link>
@@ -53,11 +54,13 @@ export function ProductPage({ onAdd }: ProductPageProps) {
           </div>
           <div className="purchase-row">
             <label htmlFor="quantity">{t.product.quantity}</label>
-            <select id="quantity" value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>
+            <select id="quantity" disabled={!inStock} value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>
               {[1, 2, 3].map((value) => <option key={value} value={value}>{value}</option>)}
             </select>
           </div>
-          <Button appearance="primary" disabled={product.inventory === 0} icon={<AddRegular />} onClick={() => onAdd(product, quantity)}>{t.product.add}</Button>
+          {inStock
+            ? <Button appearance="primary" icon={<AddRegular />} onClick={() => onAdd(product, quantity)}>{t.product.add}</Button>
+            : <p className="out-of-stock">{t.outOfStock}</p>}
           <p className="shipping-note">{t.product.shippingNote(wholeMoney(PER_SELLER), wholeMoney(FREE_OVER))}</p>
         </div>
       </section>

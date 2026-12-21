@@ -21,7 +21,7 @@ export const en = {
   totalBeforeTax: 'Total before tax',
   removeItem: (name: string) => `Remove ${name}`,
   readyToShip: 'Ready to ship',
-  outOfStock: 'Out of stock',
+  outOfStock: 'Out of Stock',
 
   status: {
     Preparing: 'Preparing',
