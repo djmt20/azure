@@ -4,6 +4,8 @@ import { AddRegular, ArrowRightRegular, DeleteRegular, SubtractRegular } from '@
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/index';
 import type { Cart } from '../api/types';
+import { ShippingRows } from '../components/ShippingRows';
+import { shippingBySeller, shippingTotal } from '../shipping';
 
 export function CartPage() {
   const [cart, setCart] = useState<Cart | null>(null);
@@ -16,7 +18,7 @@ export function CartPage() {
     });
   }, []);
   const subtotal = useMemo(() => cart?.items.reduce((sum, item) => sum + item.product.price * item.quantity, 0) ?? 0, [cart]);
-  const shipping = subtotal > 50 || subtotal === 0 ? 0 : 6;
+  const shipping = shippingBySeller(cart?.items ?? []);
 
   const updateQuantity = async (productId: string, quantity: number) => {
     setUpdatingProductId(productId);
@@ -99,11 +101,11 @@ export function CartPage() {
             <Card className="order-summary">
               <span className="eyebrow">Order summary</span>
               <div><span>Subtotal</span><strong>${subtotal.toFixed(2)}</strong></div>
-              <div><span>Shipping</span><strong>{shipping === 0 ? 'Free' : `$${shipping.toFixed(2)}`}</strong></div>
+              <ShippingRows shipping={shipping} />
               <div><span>Tax</span><span className="muted">Calculated at payment</span></div>
-              <div className="summary-total"><strong>Total before tax</strong><strong>${(subtotal + shipping).toFixed(2)}</strong></div>
+              <div className="summary-total"><strong>Total before tax</strong><strong>${(subtotal + shippingTotal(shipping)).toFixed(2)}</strong></div>
               <Button appearance="primary" icon={<ArrowRightRegular />} iconPosition="after" onClick={() => navigate('/checkout')}>Continue to checkout</Button>
-              <p>Shipping is free on orders over $50.</p>
+              <p>Shipping is $6 per seller, or free when you spend over $50 with that seller.</p>
             </Card>
           </div>
           <Link to="/" className="back-link">← Continue shopping</Link>

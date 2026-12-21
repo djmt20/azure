@@ -1,11 +1,12 @@
 import { app } from '@azure/functions';
 import { randomUUID } from 'node:crypto';
 import type Stripe from 'stripe';
-import type { CartItem, Order, OrderItem, Product, Seller, ShippingAddress } from '../../../shared/types/entities.js';
+import type { CartItem, Order, OrderItem, Product, ShippingAddress } from '../../../shared/types/entities.js';
 import { BadRequestError, NotFoundError } from '../errors/errorTypes.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { getServices } from '../services/registry.js';
-import { getConnectWebhookSecret, getPlatformFeeRate, getStripeClient, getWebhookSecret, stripeOperation } from '../services/payments.js';
+import { getConnectWebhookSecret, getStripeClient, getWebhookSecret } from '../services/payments.js';
+import { paySellers, splitSellerPayouts } from '../services/payouts.js';
 import { getLogger } from '../logger.js';
 
 interface CheckoutSessionRecord {
@@ -61,11 +62,9 @@ app.http('stripeWebhook', {
       stripeSessionId: stripeSession.id,
     });
     if (!checkoutSession) throw new NotFoundError('Checkout session', stripeSession.id);
-    if (checkoutSession.status === 'fulfilled') {
-      return { status: 200, jsonBody: { received: true, duplicate: true } };
-    }
+    const alreadyFulfilled = checkoutSession.status === 'fulfilled';
 
-    if (!paymentSucceeded && event.type === 'checkout.session.async_payment_failed') {
+    if (!alreadyFulfilled && !paymentSucceeded && event.type === 'checkout.session.async_payment_failed') {
       await database.update<CheckoutSessionRecord>('checkoutSessions', checkoutSession.id, { status: 'failed' });
       return { status: 200, jsonBody: { received: true, fulfilled: false } };
     }
@@ -82,43 +81,35 @@ app.http('stripeWebhook', {
     });
     if (items.length === 0) throw new NotFoundError('Checkout session items', checkoutSession.id);
 
+    const chargePattern = stripeSession.metadata?.charge_pattern;
+    const payOut = async () => {
+      if (chargePattern !== 'separate') return;
+      await paySellers({
+        database,
+        stripe,
+        checkoutSessionId: checkoutSession.id,
+        paymentIntentId,
+        payouts: splitSellerPayouts(
+          items,
+          {
+            perSellerCents: Number(stripeSession.metadata!.shipping_per_seller_cents),
+            freeOverCents: Number(stripeSession.metadata!.shipping_free_over_cents),
+          },
+          Number(stripeSession.metadata!.platform_fee_rate),
+        ),
+      });
+    };
+    if (alreadyFulfilled) {
+      // Stripe redelivers after a failed payout. The orders exist, so only finish paying the sellers.
+      await payOut();
+      return { status: 200, jsonBody: { received: true, duplicate: true } };
+    }
+
     const groups = new Map<string, CheckoutSessionItem[]>();
     for (const item of items) {
       const group = groups.get(item.sellerId) ?? [];
       group.push(item);
       groups.set(item.sellerId, group);
-    }
-
-    const feeRate = getPlatformFeeRate();
-    const transfers = new Map<string, string>();
-    // Existing sessions used separate transfers; new destination charges transfer automatically.
-    const isDestinationCharge = stripeSession.metadata?.charge_pattern === 'destination';
-    for (const [sellerId, sellerItems] of isDestinationCharge ? [] : groups) {
-      const seller = await database.findById<Seller>('sellers', sellerId);
-      if (!seller?.stripeAccountId) continue;
-      const account = await stripeOperation(() => stripe.v2.core.accounts.retrieve(seller.stripeAccountId!, {
-        include: ['configuration.recipient'],
-      }));
-      if (account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status !== 'active') continue;
-      const sellerGross = Math.round(sellerItems.reduce(
-        (sum, item) => sum + item.unitPrice * item.quantity,
-        0,
-      ) * 100);
-      const transferAmount = Math.max(0, sellerGross - Math.round(sellerGross * feeRate));
-      const transfer = await stripe.transfers.create({
-        amount: transferAmount,
-        currency: 'usd',
-        destination: seller.stripeAccountId,
-        source_transaction: paymentIntentId,
-        transfer_group: checkoutSession.id,
-        metadata: {
-          marketplace_checkout_session_id: checkoutSession.id,
-          marketplace_seller_id: sellerId,
-        },
-      }, {
-        idempotencyKey: `checkout-${checkoutSession.id}-seller-${sellerId}`,
-      });
-      transfers.set(sellerId, transfer.id);
     }
 
     await database.transaction(async (trx) => {
@@ -130,8 +121,8 @@ app.http('stripeWebhook', {
           sellerId,
           checkoutSessionId: checkoutSession.id,
           stripePaymentIntentId: paymentIntentId,
-          stripeTransferId: transfers.get(sellerId),
-          payoutStatus: isDestinationCharge || transfers.has(sellerId) ? 'transferred' : 'pending',
+          // Destination charges, used before multi-seller carts, were transferred by Stripe itself.
+          payoutStatus: chargePattern === 'destination' ? 'transferred' : 'pending',
           status: 'processing',
           paymentStatus: 'paid',
           shippingAddress: checkoutSession.shippingAddress,
@@ -164,6 +155,8 @@ app.http('stripeWebhook', {
       await trx.update<CheckoutSessionRecord>('checkoutSessions', checkoutSession.id, { status: 'fulfilled' });
       await trx.create('stripeEvents', { id: event.id, type: event.type });
     });
+    // After the orders are saved, so that a payout problem never loses a paid order.
+    await payOut();
 
     return { status: 200, jsonBody: { received: true, fulfilled: true } };
   }),

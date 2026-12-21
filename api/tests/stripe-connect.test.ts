@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   eventRetrieve: vi.fn(),
   constructEvent: vi.fn(),
   transferCreate: vi.fn(),
+  transferList: vi.fn(),
+  paymentIntentRetrieve: vi.fn(),
 }));
 
 vi.mock('@azure/functions', () => ({ app: { http: (name: string, options: any) => mocks.handlers.set(name, options.handler) } }));
@@ -27,7 +29,8 @@ vi.mock('../src/services/payments.js', async (importOriginal) => ({
     checkout: { sessions: { create: mocks.checkoutCreate } },
     webhooks: { constructEvent: mocks.constructEvent },
     parseEventNotification: mocks.parseNotification,
-    transfers: { create: mocks.transferCreate },
+    transfers: { create: mocks.transferCreate, list: mocks.transferList },
+    paymentIntents: { retrieve: mocks.paymentIntentRetrieve },
   }),
   getPublicAppUrl: () => 'https://marketplace.example',
   getWebhookSecret: () => 'snapshot-secret',
@@ -40,6 +43,7 @@ await import('../src/functions/sellerPayments.js');
 await import('../src/functions/sellerProducts.js');
 await import('../src/functions/checkout.js');
 await import('../src/functions/stripeWebhook.js');
+const { SHIPPING_RULE, shippingBySeller, splitSellerPayouts } = await import('../src/services/payouts.js');
 
 const sellerId = '00000000-0000-4000-8000-000000000001';
 const userId = '00000000-0000-4000-8000-000000000002';
@@ -126,37 +130,126 @@ describe('Stripe Connect integration', () => {
     expect(response.jsonBody.product.stripeProductId).toBe('prod_new');
   });
 
-  it('creates a hosted destination charge and rejects mixed-seller carts', async () => {
-    await database.create('carts', { id: cartId, userId });
-    await database.create('products', { id: productId, sellerId, name: 'Bowl', description: 'Clay', price: 20, inventory: 5, isActive: true });
-    await database.create('cartItems', { id: 'item-1', cartId, productId, quantity: 2 });
-    const body = { cartId, shippingAddress: { name: 'Buyer', line1: '1 Main', city: 'Town', region: 'CA', postalCode: '90001', country: 'US' } };
-    const response = await invoke('createCheckoutSession', body);
-    expect(response.jsonBody.url).toBe('https://checkout.stripe.test/session');
-    expect(mocks.checkoutCreate).toHaveBeenCalledWith(expect.objectContaining({
-      // $40 products + $6 shipping - $4 fee. Tax stays with the platform.
-      payment_intent_data: expect.objectContaining({ transfer_data: { destination: 'acct_seller', amount: 4200 } }),
-      customer: 'cus_test',
-      automatic_tax: { enabled: true, liability: { type: 'self' } },
-      success_url: expect.stringContaining('{CHECKOUT_SESSION_ID}'),
-    }));
-    const session = mocks.checkoutCreate.mock.calls[0][0];
-    expect(session.payment_intent_data).not.toHaveProperty('application_fee_amount');
-    expect(session.line_items.map((line: any) => [line.price_data.product_data.name, line.price_data.unit_amount, line.price_data.tax_behavior]))
-      .toEqual([['Bowl', 2000, 'exclusive'], ['Shipping', 600, 'exclusive']]);
-    expect(mocks.customerCreate).toHaveBeenCalledWith(expect.objectContaining({
-      shipping: { name: 'Buyer', address: expect.objectContaining({ line1: '1 Main', state: 'CA', postal_code: '90001', country: 'US' }) },
-      tax: { validate_location: 'immediately' },
-    }));
+  describe('multi-seller checkout', () => {
     const otherSellerId = '00000000-0000-4000-8000-000000000005';
     const otherProductId = '00000000-0000-4000-8000-000000000006';
-    await database.create('sellers', { id: otherSellerId, userId: 'other', displayName: 'Other', stripeAccountId: 'acct_other' });
-    await database.create('products', { id: otherProductId, sellerId: otherSellerId, name: 'Cup', description: '', price: 10, inventory: 5, isActive: true });
-    await database.create('cartItems', { id: 'item-2', cartId, productId: otherProductId, quantity: 1 });
-    const mixed = await invoke('createCheckoutSession', body);
-    expect(mixed.status).toBe(402);
-    expect(mixed.jsonBody.error.message).toContain('one seller');
-    expect(mocks.checkoutCreate).toHaveBeenCalledTimes(1);
+    const body = { cartId, shippingAddress: { name: 'Buyer', line1: '1 Main', city: 'Town', region: 'CA', postalCode: '90001', country: 'US' } };
+    const settled = { id: 'ch_test', balance_transaction: { currency: 'cad', exchange_rate: 1.44085 } };
+
+    beforeEach(async () => {
+      await database.create('carts', { id: cartId, userId });
+      await database.create('products', { id: productId, sellerId, name: 'Bowl', description: 'Clay', price: 20, inventory: 5, isActive: true });
+      await database.create('cartItems', { id: 'item-1', cartId, productId, quantity: 1 });
+      await database.create('sellers', { id: otherSellerId, userId: 'other', displayName: 'Other', stripeAccountId: 'acct_other' });
+      await database.create('products', { id: otherProductId, sellerId: otherSellerId, name: 'Cup', description: '', price: 10, inventory: 5, isActive: true });
+      await database.create('cartItems', { id: 'item-2', cartId, productId: otherProductId, quantity: 2 });
+      mocks.paymentIntentRetrieve.mockResolvedValue({ latest_charge: settled });
+      mocks.transferList.mockResolvedValue({ data: [] });
+      let count = 0;
+      mocks.transferCreate.mockImplementation(async () => ({ id: `tr_${count += 1}` }));
+    });
+
+    async function deliver(type = 'checkout.session.completed', paymentStatus = 'paid') {
+      const { metadata } = mocks.checkoutCreate.mock.calls[0][0];
+      mocks.constructEvent.mockReturnValue({ id: 'evt_1', type, data: { object: { id: 'cs_test', payment_status: paymentStatus, payment_intent: 'pi_test', metadata } } });
+      return invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' });
+    }
+
+    it('charges the platform once for every seller in the cart', async () => {
+      const response = await invoke('createCheckoutSession', body);
+      expect(response.jsonBody.url).toBe('https://checkout.stripe.test/session');
+      expect(mocks.checkoutCreate).toHaveBeenCalledTimes(1);
+      const session = mocks.checkoutCreate.mock.calls[0][0];
+      expect(session.payment_intent_data).not.toHaveProperty('transfer_data');
+      expect(session.payment_intent_data).not.toHaveProperty('application_fee_amount');
+      expect(session.payment_intent_data).toMatchObject({ transfer_group: response.jsonBody.checkoutSessionId, capture_method: 'automatic' });
+      expect(session.metadata).toMatchObject({ charge_pattern: 'separate', shipping_per_seller_cents: '600', shipping_free_over_cents: '5000', platform_fee_rate: '0.1' });
+      expect(session.automatic_tax).toEqual({ enabled: true, liability: { type: 'self' } });
+      expect(session.line_items.map((line: any) => [line.price_data.product_data.name, line.quantity, line.price_data.unit_amount]))
+        .toEqual([['Bowl', 1, 2000], ['Cup', 2, 1000], ['Shipping from Maker', 1, 600], ['Shipping from Other', 1, 600]]);
+      expect(mocks.customerCreate).toHaveBeenCalledWith(expect.objectContaining({
+        shipping: { name: 'Buyer', address: expect.objectContaining({ line1: '1 Main', state: 'CA', postal_code: '90001', country: 'US' }) },
+        tax: { validate_location: 'immediately' },
+      }));
+    });
+
+    it('names the seller who cannot be paid and charges nobody', async () => {
+      mocks.accountRetrieve.mockImplementation(async (id: string) => (id === 'acct_other' ? { configuration: {} } : readyAccount));
+      const response = await invoke('createCheckoutSession', body);
+      expect(response.status).toBe(402);
+      expect(response.jsonBody.error.message).toContain('Other is not yet ready');
+      expect(mocks.customerCreate).not.toHaveBeenCalled();
+      expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+      expect(await database.count('checkoutSessions')).toBe(0);
+    });
+
+    it('pays each seller from the charge in its settlement currency', async () => {
+      const { checkoutSessionId } = (await invoke('createCheckoutSession', body)).jsonBody;
+      expect((await deliver()).jsonBody).toMatchObject({ fulfilled: true });
+      // Each seller: $20 products - $2 fee + $6 for their own shipping = $24.00, or C$34.58 at 1.44085.
+      expect(mocks.transferCreate).toHaveBeenCalledTimes(2);
+      for (const [seller, account] of [[sellerId, 'acct_seller'], [otherSellerId, 'acct_other']]) {
+        expect(mocks.transferCreate).toHaveBeenCalledWith(expect.objectContaining({
+          amount: 3458, currency: 'cad', destination: account, source_transaction: 'ch_test', transfer_group: checkoutSessionId,
+        }), { idempotencyKey: `checkout-${checkoutSessionId}-seller-${seller}` });
+      }
+      const orders = await database.findAll<any>('orders');
+      expect(orders).toHaveLength(2);
+      expect(orders.every((order) => order.payoutStatus === 'transferred' && order.stripeTransferId && order.total === 20)).toBe(true);
+      expect(await database.count('cartItems')).toBe(0);
+    });
+
+    it('waits for delayed payments, and does not pay twice when an event is repeated', async () => {
+      await invoke('createCheckoutSession', body);
+      expect((await deliver('checkout.session.completed', 'unpaid')).jsonBody.fulfilled).toBe(false);
+      expect(await database.count('orders')).toBe(0);
+      expect((await deliver('checkout.session.async_payment_succeeded')).jsonBody.fulfilled).toBe(true);
+      expect((await deliver()).jsonBody.duplicate).toBe(true);
+      expect(await database.count('orders')).toBe(2);
+      expect(mocks.transferCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the orders and retries only the seller whose payout failed', async () => {
+      await invoke('createCheckoutSession', body);
+      mocks.transferCreate.mockImplementation(async (params: any) => {
+        if (params.destination === 'acct_seller') throw new Error('account problem');
+        return { id: 'tr_other' };
+      });
+      expect((await deliver()).status).toBe(500);
+      const statuses = async () => Object.fromEntries((await database.findAll<any>('orders')).map((order) => [order.sellerId, order.payoutStatus]));
+      expect(await statuses()).toEqual({ [sellerId]: 'pending', [otherSellerId]: 'transferred' });
+      mocks.transferCreate.mockClear();
+      mocks.transferCreate.mockResolvedValue({ id: 'tr_retry' });
+      expect((await deliver()).status).toBe(200);
+      expect(mocks.transferCreate).toHaveBeenCalledTimes(1);
+      expect(await statuses()).toEqual({ [sellerId]: 'transferred', [otherSellerId]: 'transferred' });
+      expect(await database.count('orders')).toBe(2);
+    });
+
+    it('reuses a transfer that an earlier attempt made but did not record', async () => {
+      await invoke('createCheckoutSession', body);
+      mocks.transferList.mockResolvedValue({ data: [{ id: 'tr_earlier', metadata: { marketplace_seller_id: sellerId } }] });
+      await deliver();
+      expect(mocks.transferCreate).toHaveBeenCalledTimes(1);
+      expect(await database.findOne('orders', { sellerId })).toMatchObject({ payoutStatus: 'transferred', stripeTransferId: 'tr_earlier' });
+    });
+
+    it('saves the orders and asks for a retry when the charge has not settled', async () => {
+      await invoke('createCheckoutSession', body);
+      mocks.paymentIntentRetrieve.mockResolvedValueOnce({ latest_charge: { id: 'ch_test', balance_transaction: null } });
+      expect((await deliver()).status).toBe(500);
+      expect(await database.count('orders')).toBe(2);
+      expect(mocks.transferCreate).not.toHaveBeenCalled();
+      expect((await deliver()).status).toBe(200);
+      expect(mocks.transferCreate).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('charges shipping per seller, free only when the items from that seller are over $50', () => {
+    const line = (id: string, unitPrice: number, quantity = 1) => ({ sellerId: id, unitPrice, quantity });
+    const lines = [line('at', 25, 2), line('over', 30), line('over', 20.01), line('small', 9.99)];
+    expect([...shippingBySeller(lines, SHIPPING_RULE)]).toEqual([['at', 600], ['over', 0], ['small', 600]]);
+    expect([...splitSellerPayouts(lines, SHIPPING_RULE, 0.1)]).toEqual([['at', 5100], ['over', 4501], ['small', 1499]]);
   });
 
   it('rejects an address Stripe Tax cannot resolve without saving a checkout', async () => {
@@ -186,12 +279,10 @@ describe('Stripe Connect integration', () => {
     expect((await invoke('stripeConnectWebhook', {}, { 'stripe-signature': 'bad' })).status).toBe(400);
   });
 
-  it('fulfills paid destination charges without creating a second transfer', async () => {
-    await database.create('carts', { id: cartId, userId });
+  it('fulfills destination charges started before multi-seller carts without a second transfer', async () => {
     await database.create('products', { id: productId, sellerId, name: 'Bowl', description: 'Clay', price: 20, inventory: 5, isActive: true });
-    await database.create('cartItems', { id: 'item-1', cartId, productId, quantity: 1 });
-    const body = { cartId, shippingAddress: { name: 'Buyer', line1: '1 Main', city: 'Town', region: 'CA', postalCode: '90001', country: 'US' } };
-    await invoke('createCheckoutSession', body);
+    await database.create('checkoutSessions', { id: 'old-checkout', userId, cartId, stripeSessionId: 'cs_test', status: 'pending', shippingAddress: {} });
+    await database.create('checkoutSessionItems', { id: 'old-item', checkoutSessionId: 'old-checkout', sellerId, productId, productName: 'Bowl', unitPrice: 20, quantity: 1 });
     const session = { id: 'cs_test', payment_status: 'unpaid', payment_intent: 'pi_test', metadata: { charge_pattern: 'destination' } };
     mocks.constructEvent.mockReturnValue({ id: 'evt_pending', type: 'checkout.session.completed', data: { object: session } });
     expect((await invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' })).jsonBody.fulfilled).toBe(false);

@@ -4,6 +4,8 @@ import { ArrowRightRegular, DeleteRegular } from '@fluentui/react-icons';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/index';
 import type { Cart, ShippingAddress } from '../api/types';
+import { ShippingRows } from '../components/ShippingRows';
+import { shippingBySeller, shippingTotal } from '../shipping';
 import { deliveryCountries, type DeliveryCountry } from '../regions';
 
 export function CheckoutPage() {
@@ -37,9 +39,9 @@ export function CheckoutPage() {
   }, [success]);
 
   const subtotal = useMemo(() => cart?.items.reduce((sum, item) => sum + item.lineTotal, 0) ?? 0, [cart]);
-  const shippingCost = subtotal > 50 || subtotal === 0 ? 0 : 6;
+  const sellerShipping = shippingBySeller(cart?.items ?? []);
   const country = deliveryCountries[shipping.country as DeliveryCountry];
-  const totalBeforeTax = subtotal + shippingCost;
+  const totalBeforeTax = subtotal + shippingTotal(sellerShipping);
 
   const removeItem = async (productId: string) => {
     setRemovingId(productId);
@@ -101,7 +103,7 @@ export function CheckoutPage() {
           </section></fieldset>
           <Button type="submit" appearance="primary" size="large" icon={<ArrowRightRegular />} iconPosition="after" disabled={submitting || removingId !== null}>{submitting ? 'Opening secure checkout…' : 'Continue to secure payment'}</Button>
         </form>
-        <Card className="checkout-summary"><span className="eyebrow">Your order</span>{cart.items.map((item) => <div className="checkout-summary-item" key={item.product.id}><img src={item.product.image} alt="" /><div><strong>{item.product.name}</strong><small>{item.quantity} × ${item.product.price.toFixed(2)}</small></div><span>${item.lineTotal.toFixed(2)}</span><Button appearance="subtle" icon={<DeleteRegular />} aria-label={`Remove ${item.product.name}`} title="Remove" disabled={submitting || removingId !== null} onClick={() => void removeItem(item.product.id)} /></div>)}<div className="checkout-totals"><div><span>Subtotal</span><strong>${subtotal.toFixed(2)}</strong></div><div><span>Shipping</span><strong>{shippingCost === 0 ? 'Free' : `$${shippingCost.toFixed(2)}`}</strong></div><div><span>Tax</span><span className="muted">Calculated at payment</span></div><div className="summary-total"><span>Total before tax</span><strong>${totalBeforeTax.toFixed(2)}</strong></div></div></Card>
+        <Card className="checkout-summary"><span className="eyebrow">Your order</span>{cart.items.map((item) => <div className="checkout-summary-item" key={item.product.id}><img src={item.product.image} alt="" /><div><strong>{item.product.name}</strong><small>{item.quantity} × ${item.product.price.toFixed(2)}</small></div><span>${item.lineTotal.toFixed(2)}</span><Button appearance="subtle" icon={<DeleteRegular />} aria-label={`Remove ${item.product.name}`} title="Remove" disabled={submitting || removingId !== null} onClick={() => void removeItem(item.product.id)} /></div>)}<div className="checkout-totals"><div><span>Subtotal</span><strong>${subtotal.toFixed(2)}</strong></div><ShippingRows shipping={sellerShipping} /><div><span>Tax</span><span className="muted">Calculated at payment</span></div><div className="summary-total"><span>Total before tax</span><strong>${totalBeforeTax.toFixed(2)}</strong></div></div></Card>
       </div>
     </main>
   );
