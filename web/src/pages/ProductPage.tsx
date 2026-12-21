@@ -4,7 +4,7 @@ import { AddRegular } from '@fluentui/react-icons';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/index';
 import type { Product } from '../api/types';
-import { useI18n } from '../i18n';
+import { describePage, useI18n } from '../i18n';
 import { FREE_OVER, PER_SELLER } from '../shipping';
 
 interface ProductPageProps {
@@ -12,7 +12,7 @@ interface ProductPageProps {
 }
 
 export function ProductPage({ onAdd }: ProductPageProps) {
-  const { t, money, wholeMoney, errorText } = useI18n();
+  const { language, t, money, wholeMoney, errorText } = useI18n();
   const { slug = 'hand-thrown-mug' } = useParams();
   const [product, setProduct] = useState<Product>();
   const [quantity, setQuantity] = useState(1);
@@ -25,6 +25,11 @@ export function ProductPage({ onAdd }: ProductPageProps) {
       if (!value) setError(t.product.gone);
     }).catch((reason: unknown) => setError(errorText(reason, t.product.loadFailed)));
   }, [slug]);
+  useEffect(() => {
+    if (!product) return undefined;
+    describePage(product);
+    return () => describePage();
+  }, [product, language]);
 
   if (!product) return <main className="page-shell"><p role={error ? 'alert' : undefined}>{error || t.product.loading}</p></main>;
   return (

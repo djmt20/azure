@@ -183,6 +183,27 @@ paths:
         '403': { description: Admin account required }
         '404': { description: Order not found }
         '409': { description: Order has no rejected refund }
+  /site/page:
+    get:
+      summary: Return a product page or the product list as HTML, for the website address in x-ms-original-url
+      parameters:
+        - in: header
+          name: x-ms-original-url
+          schema: { type: string }
+      responses:
+        '200': { description: Page }
+        '404': { description: Page saying that the product is not available }
+        '503': { description: Page saying that it could not be loaded }
+  /site/sitemap:
+    get:
+      summary: Return the sitemap for search engines
+      responses:
+        '200': { description: XML sitemap }
+  /site/llms:
+    get:
+      summary: Return a plain-text guide to the site for AI tools
+      responses:
+        '200': { description: Markdown text }
   /openapi:
     get:
       summary: Return the OpenAPI definition

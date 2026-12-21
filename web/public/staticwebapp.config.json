@@ -1,6 +1,36 @@
 {
+  "routes": [
+    {
+      "route": "/products",
+      "rewrite": "/api/site/page"
+    },
+    {
+      "route": "/products/*",
+      "rewrite": "/api/site/page"
+    },
+    {
+      "route": "/fr/products",
+      "rewrite": "/api/site/page"
+    },
+    {
+      "route": "/fr/products/*",
+      "rewrite": "/api/site/page"
+    },
+    {
+      "route": "/sitemap.xml",
+      "rewrite": "/api/site/sitemap"
+    },
+    {
+      "route": "/llms.txt",
+      "rewrite": "/api/site/llms"
+    },
+    {
+      "route": "/fr",
+      "rewrite": "/fr.html"
+    }
+  ],
   "navigationFallback": {
-    "rewrite": "/index.html",
+    "rewrite": "/app.html",
     "exclude": [
       "/api/*",
       "/assets/*",
@@ -9,7 +39,8 @@
       "/*.jpg",
       "/*.jpeg",
       "/*.svg",
-      "/*.webp"
+      "/*.webp",
+      "/*.txt"
     ]
   }
 }

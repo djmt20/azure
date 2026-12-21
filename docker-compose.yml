@@ -55,6 +55,7 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       STRIPE_PLATFORM_FEE_RATE: "0.10"
       PUBLIC_APP_URL: http://localhost:8080
+      SITE_TEMPLATE_URL: http://web/app.html
     ports:
       - "7071:80"
     depends_on:
