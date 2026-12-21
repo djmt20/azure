@@ -29,6 +29,23 @@ paths:
       summary: Return the current authenticated user
       responses:
         '200': { description: Current user }
+  /auth/language:
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Save the language the user reads the website in, which their emails then use
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language]
+              properties:
+                language: { type: string, enum: [en, fr] }
+      responses:
+        '200': { description: Language saved }
+        '401': { description: Authentication required }
+        '422': { description: Unsupported language }
   /sellers:
     post:
       security: [{ bearerAuth: [] }]

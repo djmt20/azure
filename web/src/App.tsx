@@ -14,12 +14,17 @@ import { ProductPage } from './pages/ProductPage';
 import { SellerDashboardPage } from './pages/SellerDashboardPage';
 
 export default function App() {
-  const { t, errorText } = useI18n();
+  const { language, t, errorText } = useI18n();
   const [user, setUser] = useState<MarketplaceUser | null>(null);
   const toasterId = useId('app-toaster');
   const { dispatchToast } = useToastController(toasterId);
   const navigate = useNavigate();
   useEffect(() => { void api.restoreSession().then(setUser); }, []);
+  const userId = user?.id;
+  useEffect(() => {
+    // Only emails depend on this, so a failure is left for the next visit.
+    if (userId) void api.saveLanguage(userId, language).catch(() => undefined);
+  }, [userId, language]);
 
   const addToCart = async (product: Product, quantity = 1) => {
     if (!user) {

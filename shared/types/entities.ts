@@ -1,6 +1,9 @@
 export type UserRole = 'shopper' | 'seller' | 'admin';
 export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
 
+/** The languages the website and its emails come in. */
+export type Language = 'en' | 'fr';
+
 export interface User {
   id: string;
   email: string;
@@ -8,6 +11,8 @@ export interface User {
   displayName: string;
   role: UserRole;
   sellerId?: string;
+  /** Set by the website, for emails. */
+  language?: Language;
   createdAt: string;
   updatedAt: string;
 }
@@ -19,6 +24,7 @@ export interface AdminUser {
   email: string;
   passwordHash: string;
   displayName: string;
+  language?: Language;
   createdAt: string;
   updatedAt: string;
 }

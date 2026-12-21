@@ -1,10 +1,10 @@
+import type { Language } from '@marketplace/shared';
 import { useSyncExternalStore } from 'react';
 import { frenchApiError } from './apiErrors';
 import { en, type Messages } from './en';
 import { fr } from './fr';
 
-export type Language = 'en' | 'fr';
-export type { Messages };
+export type { Language, Messages };
 
 const STORAGE_KEY = 'hh-language';
 const messages: Record<Language, Messages> = { en, fr };

@@ -2,6 +2,7 @@ import { setCartCount } from '../cartCount';
 import type {
   CurrentUserResponse,
   HealthResponse,
+  Language,
   LoginResponse,
   Order,
   OrderListResponse,
@@ -34,6 +35,7 @@ import type {
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
 const TOKEN_KEY = 'hh-marketplace-access-token';
 const USER_KEY = 'hh-marketplace-user';
+const LANGUAGE_KEY = 'hh-marketplace-saved-language';
 
 interface ApiErrorBody {
   error?: {
@@ -200,7 +202,16 @@ export const liveClient = {
     return this.login({ email: response.user.email, password: input.password });
   },
 
+  /** Emails use the language the reader last used here. Tells the API only when that changes. */
+  async saveLanguage(userId: string, language: Language): Promise<void> {
+    const saved = `${userId}:${language}`;
+    if (sessionStorage.getItem(LANGUAGE_KEY) === saved) return;
+    await request<{ language: Language }>('/auth/language', { method: 'PUT', body: JSON.stringify({ language }) });
+    sessionStorage.setItem(LANGUAGE_KEY, saved);
+  },
+
   logout(): void {
+    sessionStorage.removeItem(LANGUAGE_KEY);
     setCartCount(0);
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(USER_KEY);

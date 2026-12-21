@@ -12,6 +12,7 @@ const openApiDocument = {
     '/auth/register': { post: { summary: 'Register shopper', responses: { '201': { description: 'Account created' }, '409': { description: 'Email already registered' } } } },
     '/auth/login': { post: { summary: 'Login', responses: { '200': { description: 'Session created' }, '401': { description: 'Invalid credentials' } } } },
     '/auth/me': { get: { summary: 'Current user', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Current user' } } } },
+    '/auth/language': { put: { summary: 'Save the language for emails', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Language saved' } } } },
     '/sellers': { post: { summary: 'Create or update seller profile', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Seller created' } } } },
     '/products': { get: { summary: 'Search products', responses: { '200': { description: 'Product results' } } } },
     '/products/{slug}': { get: { summary: 'Get product detail', responses: { '200': { description: 'Product detail' }, '404': { description: 'Product not found' } } } },
