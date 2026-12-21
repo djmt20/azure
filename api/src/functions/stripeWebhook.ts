@@ -5,7 +5,7 @@ import type { CartItem, Order, OrderItem, Product, ShippingAddress } from '../..
 import { BadRequestError, NotFoundError } from '../errors/errorTypes.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { getServices } from '../services/registry.js';
-import { getConnectWebhookSecret, getStripeClient, getWebhookSecret } from '../services/payments.js';
+import { getConnectWebhookSecret, getPublicAppUrl, getStripeClient, getWebhookSecret } from '../services/payments.js';
 import { agreedPayouts, paySellers } from '../services/payouts.js';
 import { markRefundRejected } from '../services/refunds.js';
 import { getLogger } from '../logger.js';
@@ -67,7 +67,16 @@ app.http('stripeWebhook', {
     const checkoutSession = await database.findOne<CheckoutSessionRecord>('checkoutSessions', {
       stripeSessionId: stripeSession.id,
     });
-    if (!checkoutSession) throw new NotFoundError('Checkout session', stripeSession.id);
+    if (!checkoutSession) {
+      // Every site on the same Stripe account hears about every payment. Accept those that began on
+      // another site, or Stripe keeps resending them and may turn this endpoint off. A payment that
+      // began here must have a record, so fail and let Stripe retry.
+      if (stripeSession.success_url?.startsWith(`${getPublicAppUrl()}/`)) {
+        throw new NotFoundError('Checkout session', stripeSession.id);
+      }
+      getLogger('stripe-webhook').info({ stripeSessionId: stripeSession.id }, 'Ignored a payment from another site');
+      return { status: 200, jsonBody: { received: true, handled: false } };
+    }
     const alreadyFulfilled = checkoutSession.status === 'fulfilled';
 
     if (!alreadyFulfilled && !paymentSucceeded && event.type === 'checkout.session.async_payment_failed') {

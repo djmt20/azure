@@ -105,7 +105,7 @@ Refund from the marketplace, not the Stripe Dashboard: Dashboard refunds do not 
 
 Configure two Stripe webhook destinations and keep their signing secrets separate:
 
-1. For platform snapshot events, send `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `refund.failed` to `/api/stripe/webhook`; set `STRIPE_WEBHOOK_SECRET` to that destination's signing secret. Paid events create orders; the checkout return page does not fulfill orders.
+1. For platform snapshot events, send `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `refund.failed` to `/api/stripe/webhook`; set `STRIPE_WEBHOOK_SECRET` to that destination's signing secret. Paid events create orders; the checkout return page does not fulfill orders. Sites that share a Stripe account receive each other's events, so a payment that began on a different `PUBLIC_APP_URL` is accepted and ignored.
 2. In Stripe Dashboard, open **Developers > Webhooks > Add destination**, select **Connected accounts**, choose **Show advanced options > Thin**, and select `v2.core.account[requirements].updated` and `v2.core.account[configuration.recipient].capability_status_updated`. Send them to `/api/stripe/connect-webhook` and set `STRIPE_CONNECT_WEBHOOK_SECRET` to that destination's signing secret. The handler retrieves current account status, which sellers can review and address in their dashboard.
 
 For local testing, run separate Stripe CLI listeners and use the signing secret printed by each listener for its corresponding setting:

@@ -190,6 +190,30 @@ describe('Stripe Connect integration', () => {
       return invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' });
     }
 
+    describe('for a checkout it has no record of', () => {
+      const deliverUnknown = (successUrl: string | null) => {
+        mocks.constructEvent.mockReturnValue({ id: 'evt_1', type: 'checkout.session.completed', data: { object: {
+          id: 'cs_unknown', payment_status: 'paid', payment_intent: 'pi_test', success_url: successUrl, metadata: {},
+        } } });
+        return invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' });
+      };
+
+      it.each([
+        ['another site', 'http://127.0.0.1:5173/checkout/success'],
+        ['a lookalike address', 'https://marketplace.example.other.test/checkout/success'],
+        ['outside the marketplace', null],
+      ])('accepts and ignores a payment from %s', async (_, successUrl) => {
+        const response = await deliverUnknown(successUrl);
+        expect(response).toMatchObject({ status: 200, jsonBody: { received: true, handled: false } });
+        expect(await database.findAll('orders')).toHaveLength(0);
+        expect(mocks.transferCreate).not.toHaveBeenCalled();
+      });
+
+      it('still fails when the payment came from this site, so that Stripe retries', async () => {
+        expect((await deliverUnknown('https://marketplace.example/checkout/success')).status).toBe(404);
+      });
+    });
+
     it('charges the platform once for every seller in the cart', async () => {
       const response = await invoke('createCheckoutSession', body);
       expect(response.jsonBody.url).toBe('https://checkout.stripe.test/session');
