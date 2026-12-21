@@ -20,6 +20,7 @@ import type {
   CreateSellerInput,
   Credentials,
   MarketplaceUser,
+  OrderLabel,
   Product,
   SellerDashboardData,
   SellerCountry,
@@ -119,7 +120,10 @@ function mapProduct(
   };
 }
 
-function mapStatus(status: Order['status']): ShopperOrder['status'] {
+function mapStatus({ status, paymentStatus }: Order): OrderLabel {
+  if (paymentStatus === 'refunded') return 'Refunded';
+  if (paymentStatus === 'refunding') return 'Refund pending';
+  if (paymentStatus === 'refund_failed') return 'Refund rejected';
   if (status === 'shipped') return 'Shipped';
   if (status === 'delivered') return 'Delivered';
   if (status === 'cancelled') return 'Cancelled';
@@ -274,7 +278,8 @@ export const liveClient = {
       date: mapDate(order.createdAt),
       items: order.items.map((item) => `${item.productName} × ${item.quantity}`).join(', '),
       total: order.total,
-      status: mapStatus(order.status),
+      refundedTotal: order.refundedTotal,
+      status: mapStatus(order),
     }));
   },
 
@@ -331,12 +336,13 @@ export const liveClient = {
         items: Array<{ productName: string; quantity: number }>;
       }>;
       storefrontName: string;
-    }>('/seller/orders');
+    }>('/seller/orders?limit=100');
     const orders = response.items.map((order) => ({
       id: order.id,
       buyer: order.buyerName,
       product: order.items.map((item) => `${item.productName} × ${item.quantity}`).join(', '),
-      status: mapStatus(order.status),
+      status: mapStatus(order),
+      refundedTotal: order.refundedTotal,
     }));
     return {
       storefront: response.storefrontName,
@@ -352,6 +358,16 @@ export const liveClient = {
       method: 'PATCH',
       body: JSON.stringify({ status, ...(trackingNumber ? { trackingNumber } : {}) }),
     });
+    return response.order;
+  },
+
+  async refundSellerOrder(id: string): Promise<Order> {
+    const response = await request<{ order: Order }>(`/seller/orders/${encodeURIComponent(id)}/refund`, { method: 'POST' });
+    return response.order;
+  },
+
+  async settleRejectedRefund(id: string): Promise<Order> {
+    const response = await request<{ order: Order }>(`/seller/orders/${encodeURIComponent(id)}/refund/settled`, { method: 'POST' });
     return response.order;
   },
 };

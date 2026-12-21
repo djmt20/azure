@@ -7,6 +7,7 @@ import { httpHandler } from '../middleware/httpHandler.js';
 import { getServices } from '../services/registry.js';
 import { getConnectWebhookSecret, getStripeClient, getWebhookSecret } from '../services/payments.js';
 import { paySellers, splitSellerPayouts } from '../services/payouts.js';
+import { markRefundRejected } from '../services/refunds.js';
 import { getLogger } from '../logger.js';
 
 interface CheckoutSessionRecord {
@@ -45,6 +46,11 @@ app.http('stripeWebhook', {
       event = stripe.webhooks.constructEvent(rawBody, signature, secret);
     } catch {
       throw new BadRequestError('Invalid Stripe webhook signature');
+    }
+
+    if (event.type === 'refund.failed') {
+      const handled = await markRefundRejected(getServices().database, event.data.object);
+      return { status: 200, jsonBody: { received: true, handled } };
     }
 
     if (![

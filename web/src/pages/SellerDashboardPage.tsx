@@ -11,7 +11,7 @@ import {
 } from '@fluentui/react-icons';
 import { ApiError } from '../api/client';
 import { api } from '../api/index';
-import type { CreateSellerInput, Product, SellerDashboardData, SellerCountry, SellerPaymentStatus, SellerProductInput } from '../api/types';
+import type { CreateSellerInput, Product, SellerDashboardData, SellerCountry, SellerOrder, SellerPaymentStatus, SellerProductInput } from '../api/types';
 
 type DashboardView = 'overview' | 'listings' | 'orders';
 
@@ -34,13 +34,16 @@ export function SellerDashboardPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [paymentStatus, setPaymentStatus] = useState<SellerPaymentStatus>();
   const [country, setCountry] = useState<SellerCountry | ''>('');
-  const [view, setView] = useState<DashboardView>('listings');
+  const [view, setView] = useState<DashboardView>(
+    () => new URLSearchParams(window.location.search).get('view') === 'orders' ? 'orders' : 'listings',
+  );
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<SellerProductInput>(emptyProduct);
   const [productSlugTouched, setProductSlugTouched] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [refundingId, setRefundingId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [profileMissing, setProfileMissing] = useState(false);
@@ -188,6 +191,40 @@ export function SellerDashboardPage() {
     }
   };
 
+  const refundOrder = async (order: SellerOrder) => {
+    if (!window.confirm(`Refund ${order.buyer} for ${order.product}?\n\nThey get back everything they paid for this order, including shipping and tax. ${isAdmin ? 'The seller’s payout' : 'Your payout'} for it is taken back from ${isAdmin ? 'their' : 'your'} Stripe balance. This cannot be undone.`)) return;
+    setRefundingId(order.id);
+    setError('');
+    setNotice('');
+    try {
+      const refunded = await api.refundSellerOrder(order.id);
+      setNotice(`${order.buyer} was refunded $${(refunded.refundedTotal ?? 0).toFixed(2)}. It can take 5 to 10 business days to reach them.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The order could not be refunded.');
+    }
+    // Reload either way: a refund that stopped partway shows as pending.
+    await loadDashboard().catch(() => undefined);
+    setRefundingId(null);
+    // The result is shown above the table, which can be out of view.
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const settleRefund = async (order: SellerOrder) => {
+    if (!window.confirm(`Have you already paid ${order.buyer} back $${(order.refundedTotal ?? 0).toFixed(2)} another way?\n\nThis only records it. It does not send any money.`)) return;
+    setRefundingId(order.id);
+    setError('');
+    setNotice('');
+    try {
+      await api.settleRejectedRefund(order.id);
+      setNotice(`${order.buyer}’s order is marked as refunded.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The order could not be updated.');
+    }
+    await loadDashboard().catch(() => undefined);
+    setRefundingId(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   if (!dashboard) {
     if (!user) {
       return <main className="seller-onboarding-shell"><section className="seller-onboarding"><span className="eyebrow">Seller workspace</span><h1>Make room for your work.</h1><p>Sign in to create your storefront and manage products, inventory, and orders.</p><Button appearance="primary" onClick={() => window.location.assign('/login')}>Sign in</Button><Button appearance="secondary" onClick={() => window.location.assign('/create-account')}>Create account</Button></section></main>;
@@ -213,7 +250,7 @@ export function SellerDashboardPage() {
         <span className="eyebrow">Your studio</span>
         <Button appearance="subtle" icon={<StoreMicrosoftRegular />} className={view === 'overview' ? 'sidebar-selected' : ''} onClick={() => setView('overview')}>Overview</Button>
         <Button appearance="subtle" icon={<BoxRegular />} className={view === 'listings' ? 'sidebar-selected' : ''} onClick={() => setView('listings')}>Listings</Button>
-        <Button appearance="subtle" icon={<ArrowUpRightRegular />} className={view === 'orders' ? 'sidebar-selected' : ''} onClick={() => setView('orders')}>Orders</Button>
+        <Button appearance="subtle" icon={<ArrowUpRightRegular />} className={view === 'orders' ? 'sidebar-selected' : ''} onClick={() => setView('orders')}>Customer orders</Button>
         <span className="eyebrow sidebar-subhead">Account</span>
         <Button appearance="subtle" icon={<StoreMicrosoftRegular />} onClick={() => window.location.assign('/')}>Storefront</Button>
         <div className="seller-sidebar-note"><span className="maker-avatar">{isAdmin ? 'AD' : dashboard.storefront.slice(0, 2).toUpperCase()}</span><span>{dashboard.storefront}<small>{isAdmin ? 'Admin account' : 'Maker account'}</small></span></div>
@@ -222,7 +259,7 @@ export function SellerDashboardPage() {
         <div className="section-heading page-title">
           <div>
             <span className="eyebrow">Seller workspace</span>
-            <h1>{view === 'listings' ? 'Product listings' : view === 'orders' ? 'Orders' : dashboard.storefront}</h1>
+            <h1>{view === 'listings' ? 'Product listings' : view === 'orders' ? 'Customer orders' : dashboard.storefront}</h1>
           </div>
           {view === 'listings' && !isAdmin && <Button appearance="primary" icon={<AddRegular />} onClick={openCreate}>Add product</Button>}
           {view !== 'listings' && <Button appearance="primary" icon={<BoxRegular />} onClick={() => setView('listings')}>Manage product listings</Button>}
@@ -292,10 +329,10 @@ export function SellerDashboardPage() {
           <section>
             <div className="section-heading dashboard-orders-heading"><div><span className="eyebrow">From your storefront</span><h2>Recent orders</h2></div></div>
             <div className="table-scroll"><table className="data-table">
-              <thead><tr><th>Order</th><th>Buyer</th><th>Product</th><th>Status</th></tr></thead>
+              <thead><tr><th>Order</th><th>Buyer</th><th>Product</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
-                {dashboard.orders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.buyer}</td><td>{order.product}</td><td><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{order.status}</Badge></td></tr>)}
-                {dashboard.orders.length === 0 && <tr><td colSpan={4} className="no-orders">No orders have been placed with this storefront yet.</td></tr>}
+                {dashboard.orders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.buyer}</td><td>{order.product}</td><td><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{order.status}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} to buyer</small>}{order.status === 'Refund rejected' && <small className="order-refund-note">The buyer’s bank rejected ${(order.refundedTotal ?? 0).toFixed(2)}. {isAdmin ? 'It is back in your Stripe balance: repay them another way.' : 'The marketplace needs to repay them another way.'}</small>}</td><td>{order.status === 'Refund rejected' && isAdmin && <Button appearance="secondary" size="small" aria-label={`Mark order ${order.id} as repaid`} disabled={refundingId !== null} onClick={() => void settleRefund(order)}>Mark as repaid</Button>}{order.status !== 'Refund rejected' && order.status !== 'Refunded' && order.status !== 'Cancelled' && <Button appearance="secondary" size="small" aria-label={`${order.status === 'Refund pending' ? 'Finish refund for' : 'Refund'} order ${order.id}`} disabled={refundingId !== null} onClick={() => void refundOrder(order)}>{refundingId === order.id ? 'Refunding…' : order.status === 'Refund pending' ? 'Finish refund' : 'Refund'}</Button>}</td></tr>)}
+                {dashboard.orders.length === 0 && <tr><td colSpan={5} className="no-orders">No orders have been placed with this storefront yet.</td></tr>}
               </tbody>
             </table></div>
           </section>

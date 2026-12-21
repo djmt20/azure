@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Badge, Tab, TabList, Text } from '@fluentui/react-components';
+import { Link } from 'react-router-dom';
 import { api } from '../api/index';
 import type { ShopperOrder } from '../api/types';
 
-const filters = ['All orders', 'Preparing', 'Shipped', 'Delivered'] as const;
+const filters = ['All orders', 'Preparing', 'Shipped', 'Delivered', 'Refunded'] as const;
 type OrderFilter = typeof filters[number];
 
 export function OrdersPage() {
   const [orders, setOrders] = useState<ShopperOrder[]>([]);
   const [filter, setFilter] = useState<OrderFilter>('All orders');
   const [error, setError] = useState('');
+  const role = api.getCurrentUser()?.role;
+  const sells = role === 'seller' || role === 'admin';
   useEffect(() => {
     let active = true;
     let attempts = 0;
@@ -49,7 +52,7 @@ export function OrdersPage() {
   return (
     <main className="page-shell">
       <div className="section-heading page-title">
-        <div><span className="eyebrow">Your handmade finds</span><h1>Your orders</h1></div>
+        <div><span className="eyebrow">Your handmade finds</span><h1>My purchases</h1></div>
         <Text className="muted">{orders.length} orders</Text>
       </div>
       <TabList selectedValue={filter} onTabSelect={(_, data) => setFilter(String(data.value) as OrderFilter)} className="order-tabs">
@@ -60,9 +63,9 @@ export function OrdersPage() {
         <thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
         <tbody>
           {visibleOrders.map((order) => (
-            <tr key={order.id}><td><strong>#{order.id}</strong></td><td>{order.date}</td><td>{order.items}</td><td>${order.total.toFixed(2)}</td><td><Badge appearance="tint" color={order.status === 'Delivered' ? 'success' : order.status === 'Preparing' ? 'warning' : 'informative'}>{order.status}</Badge></td></tr>
+            <tr key={order.id}><td><strong>#{order.id}</strong></td><td>{order.date}</td><td>{order.items}</td><td>${order.total.toFixed(2)}{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} refunded with shipping and tax</small>}</td><td><Badge appearance="tint" color={order.status === 'Delivered' ? 'success' : order.status === 'Preparing' ? 'warning' : 'informative'}>{order.status}</Badge>{order.status === 'Refund rejected' && <small className="order-refund-note">Your bank rejected it. The marketplace needs to repay you another way.</small>}</td></tr>
           ))}
-          {visibleOrders.length === 0 && <tr><td colSpan={5} className="no-orders">No orders in this category just yet.</td></tr>}
+          {visibleOrders.length === 0 && <tr><td colSpan={5} className="no-orders">{orders.length === 0 ? 'You haven’t bought anything yet.' : 'No purchases in this category just yet.'}{orders.length === 0 && sells && <> Looking for orders from your customers? <Link className="text-link" to="/seller/dashboard?view=orders">See customer orders</Link></>}</td></tr>}
         </tbody>
       </table></div>
     </main>
