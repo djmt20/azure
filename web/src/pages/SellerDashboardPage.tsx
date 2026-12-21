@@ -191,16 +191,15 @@ export function SellerDashboardPage() {
     }
   };
 
-  const refundOrder = async (order: SellerOrder) => {
-    if (!window.confirm(`Refund ${order.buyer} for ${order.product}?\n\nThey get back everything they paid for this order, including shipping and tax. ${isAdmin ? 'The seller’s payout' : 'Your payout'} for it is taken back from ${isAdmin ? 'their' : 'your'} Stripe balance. This cannot be undone.`)) return;
+  const updateRefund = async (order: SellerOrder, question: string, action: () => Promise<string>) => {
+    if (!window.confirm(question)) return;
     setRefundingId(order.id);
     setError('');
     setNotice('');
     try {
-      const refunded = await api.refundSellerOrder(order.id);
-      setNotice(`${order.buyer} was refunded $${(refunded.refundedTotal ?? 0).toFixed(2)}. It can take 5 to 10 business days to reach them.`);
+      setNotice(await action());
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The order could not be refunded.');
+      setError(reason instanceof Error ? reason.message : 'The order could not be updated.');
     }
     // Reload either way: a refund that stopped partway shows as pending.
     await loadDashboard().catch(() => undefined);
@@ -209,21 +208,63 @@ export function SellerDashboardPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const settleRefund = async (order: SellerOrder) => {
-    if (!window.confirm(`Have you already paid ${order.buyer} back $${(order.refundedTotal ?? 0).toFixed(2)} another way?\n\nThis only records it. It does not send any money.`)) return;
-    setRefundingId(order.id);
-    setError('');
-    setNotice('');
-    try {
+  const refundOrder = (order: SellerOrder) => updateRefund(
+    order,
+    `Refund ${order.buyer} for ${order.product}?\n\nThey get back everything they paid for this order, including shipping and tax. The payout to ${order.seller} is taken back from their Stripe balance. This cannot be undone.`,
+    async () => {
+      const refunded = await api.refundSellerOrder(order.id);
+      return `${order.buyer} was refunded $${(refunded.refundedTotal ?? 0).toFixed(2)}. It can take 5 to 10 business days to reach them.`;
+    },
+  );
+
+  const requestRefund = (order: SellerOrder) => updateRefund(
+    order,
+    `Ask the marketplace to refund ${order.buyer} for ${order.product}?\n\nIf it is approved, they get back everything they paid for this order, including shipping and tax, and your payout for it is taken back from your Stripe balance.`,
+    async () => {
+      await api.refundSellerOrder(order.id);
+      return 'Your refund request was sent. Nothing is refunded until the marketplace approves it.';
+    },
+  );
+
+  const cancelRequest = (order: SellerOrder) => updateRefund(
+    order,
+    isAdmin ? `Decline the request from ${order.seller} to refund ${order.buyer}?` : `Withdraw your request to refund ${order.buyer}?`,
+    async () => {
+      await api.cancelRefundRequest(order.id);
+      return isAdmin ? 'The refund request was declined. No money moved.' : 'Your refund request was withdrawn.';
+    },
+  );
+
+  const settleRefund = (order: SellerOrder) => updateRefund(
+    order,
+    `Have you already paid ${order.buyer} back $${(order.refundedTotal ?? 0).toFixed(2)} another way?\n\nThis only records it. It does not send any money.`,
+    async () => {
       await api.settleRejectedRefund(order.id);
-      setNotice(`${order.buyer}’s order is marked as refunded.`);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The order could not be updated.');
+      return `${order.buyer}’s order is marked as refunded.`;
+    },
+  );
+
+  const refundActions = (order: SellerOrder) => {
+    const action = (label: string, name: string, run: (order: SellerOrder) => Promise<void>) => (
+      <Button appearance="secondary" size="small" aria-label={`${name} ${order.id}`} disabled={refundingId !== null} onClick={() => void run(order)}>{label}</Button>
+    );
+    switch (order.status) {
+      case 'Refunded':
+      case 'Cancelled':
+        return null;
+      case 'Refund requested':
+        return isAdmin
+          ? <>{action('Approve', 'Approve refund for order', refundOrder)}{action('Decline', 'Decline refund for order', cancelRequest)}</>
+          : action('Withdraw', 'Withdraw refund request for order', cancelRequest);
+      case 'Refund pending':
+        return isAdmin ? action('Finish refund', 'Finish refund for order', refundOrder) : null;
+      case 'Refund rejected':
+        return isAdmin ? action('Mark as repaid', 'Mark as repaid order', settleRefund) : null;
+      default:
+        return isAdmin ? action('Refund', 'Refund order', refundOrder) : action('Request refund', 'Request refund for order', requestRefund);
     }
-    await loadDashboard().catch(() => undefined);
-    setRefundingId(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+  const refundRequests = isAdmin ? dashboard?.orders.filter((order) => order.status === 'Refund requested').length ?? 0 : 0;
 
   if (!dashboard) {
     if (!user) {
@@ -269,6 +310,8 @@ export function SellerDashboardPage() {
         {notice && <p role="status" className="seller-success">{notice}</p>}
         {!isAdmin && paymentStatus && (!paymentStatus.ready || paymentStatus.onboardingComplete === false) && <div className="seller-payment-banner"><div><strong>Stripe onboarding: {paymentStatus.connected ? paymentStatus.status : 'not started'}</strong><p>{paymentStatus.requirementsStatus ? `Requirements: ${paymentStatus.requirementsStatus.replaceAll('_', ' ')}.` : 'Complete onboarding to receive payments.'}</p></div>{!paymentStatus.connected && <label className="seller-country">Business country<select value={country} onChange={(event) => setCountry(event.target.value as SellerCountry | '')}><option value="" disabled>Choose country</option><option value="CA">Canada</option><option value="US">United States</option></select><small className="seller-field-help">This can’t be changed later.</small></label>}<Button appearance="primary" onClick={() => void connectSellerPayments()}>{paymentStatus.connected ? 'Continue Stripe setup' : 'Onboard to collect payments'}</Button></div>}
         {!isAdmin && paymentStatus?.ready && paymentStatus.onboardingComplete !== false && <p role="status" className="seller-payment-ready">Stripe onboarding complete. Payments are ready.</p>}
+
+        {refundRequests > 0 && <div className="seller-payment-banner"><strong>{refundRequests === 1 ? '1 refund request is' : `${refundRequests} refund requests are`} waiting for your approval.</strong>{view !== 'orders' && <Button appearance="primary" onClick={() => setView('orders')}>Review</Button>}</div>}
 
         <div className="metric-grid">
           <div className="metric-card"><Text className="muted">Live products</Text><strong>{products.length}</strong></div>
@@ -331,7 +374,7 @@ export function SellerDashboardPage() {
             <div className="table-scroll"><table className="data-table">
               <thead><tr><th>Order</th><th>Buyer</th><th>Product</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
-                {dashboard.orders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.buyer}</td><td>{order.product}</td><td><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{order.status}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} to buyer</small>}{order.status === 'Refund rejected' && <small className="order-refund-note">The buyer’s bank rejected ${(order.refundedTotal ?? 0).toFixed(2)}. {isAdmin ? 'It is back in your Stripe balance: repay them another way.' : 'The marketplace needs to repay them another way.'}</small>}</td><td>{order.status === 'Refund rejected' && isAdmin && <Button appearance="secondary" size="small" aria-label={`Mark order ${order.id} as repaid`} disabled={refundingId !== null} onClick={() => void settleRefund(order)}>Mark as repaid</Button>}{order.status !== 'Refund rejected' && order.status !== 'Refunded' && order.status !== 'Cancelled' && <Button appearance="secondary" size="small" aria-label={`${order.status === 'Refund pending' ? 'Finish refund for' : 'Refund'} order ${order.id}`} disabled={refundingId !== null} onClick={() => void refundOrder(order)}>{refundingId === order.id ? 'Refunding…' : order.status === 'Refund pending' ? 'Finish refund' : 'Refund'}</Button>}</td></tr>)}
+                {dashboard.orders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.buyer}</td><td>{order.product}{isAdmin && <small className="order-refund-note">Sold by {order.seller} · ${order.total.toFixed(2)} before shipping and tax</small>}</td><td><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{order.status}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} to buyer</small>}{order.status === 'Refund requested' && !isAdmin && <small className="order-refund-note">Waiting for the marketplace to approve it.</small>}{order.status === 'Refund rejected' && <small className="order-refund-note">The buyer’s bank rejected ${(order.refundedTotal ?? 0).toFixed(2)}. {isAdmin ? 'It is back in your Stripe balance: repay them another way.' : 'The marketplace needs to repay them another way.'}</small>}</td><td><div className="seller-product-actions">{refundActions(order)}</div></td></tr>)}
                 {dashboard.orders.length === 0 && <tr><td colSpan={5} className="no-orders">No orders have been placed with this storefront yet.</td></tr>}
               </tbody>
             </table></div>
