@@ -89,7 +89,7 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .product-seller-row { min-height: 33px; font-size: 12px; }
 .rating, .detail-rating { display: inline-flex; align-items: center; gap: 5px; color: #9c6e20; font-size: 12px; }
 .rating svg, .detail-rating svg { color: #ca943c; font-size: 13px; }
-.product-card-bottom { border-top: 1px solid var(--hairline); padding-top: 10px; }
+.product-card-bottom { min-height: 43px; border-top: 1px solid var(--hairline); padding-top: 10px; }
 .maker-callout { display: flex; align-items: center; justify-content: space-between; margin-top: 52px; padding: 30px 34px; border: 1px solid #ecd6bb; border-radius: 16px; background: linear-gradient(120deg, #f8e6cf, #f3dcc6 55%, #f0d2c2); }
 .maker-callout h2 { margin: 8px 0 0; font-size: 27px; font-style: italic; font-weight: 500; }
 .text-link, .back-link { display: inline-flex; align-items: center; gap: 8px; color: var(--brand); font-weight: 700; }
@@ -132,6 +132,8 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .purchase-row { display: flex; align-items: center; gap: 15px; margin-bottom: 13px; font-weight: 650; }
 .purchase-row select { width: 80px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--raised); }
 .product-detail-info > button { width: 100%; min-height: 42px; }
+.purchase-row select:disabled { opacity: .55; cursor: not-allowed; }
+.out-of-stock { margin: 0; padding: 11px 16px; border: 1px solid var(--border); border-radius: 7px; background: var(--sunken); color: var(--brand-deep); font-weight: 650; text-align: center; }
 .shipping-note { margin: 11px 0 0; text-align: center; color: var(--muted); font-size: 11px; }
 .checkout-page > .back-link { margin: 0 0 20px; }
 .checkout-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr); gap: 30px; align-items: start; }
@@ -404,6 +406,7 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
   :root :is(input, select, textarea) { font-size: 16px; font-weight: 400; }
   :root :is(input, select):not([type="checkbox"], [type="radio"]) { min-height: 44px; }
   :root .fui-Button, :root .fui-Tab { min-height: 44px; }
+  .product-card-bottom { min-height: 55px; }
   :root .fui-Button:not(.seller-sidebar *) { min-width: 44px; }
   .avatar-button { width: 44px; height: 44px; }
   .nav-link, .back-link, .text-link, .brand, .auth-brand { display: inline-flex; align-items: center; min-height: 44px; }
