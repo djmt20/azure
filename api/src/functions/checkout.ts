@@ -129,7 +129,8 @@ app.http('createCheckoutSession', {
         currency: 'usd',
         product_data: {
           name: product.name,
-          description: product.description.slice(0, 500),
+          // Stripe rejects an empty description, so leave it out when the seller has not written one.
+          description: product.description.trim().slice(0, 500) || undefined,
           metadata: { marketplace_product_id: product.id, marketplace_seller_id: product.sellerId },
         },
         unit_amount: toCents(product.price),
