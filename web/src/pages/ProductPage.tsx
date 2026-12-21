@@ -28,11 +28,13 @@ export function ProductPage({ onAdd }: ProductPageProps) {
   }, [slug]);
   useEffect(() => {
     if (!product) return undefined;
-    describePage(product);
+    describePage({ name: product.name, description: (language === 'fr' && product.descriptionFr) || product.description });
     return () => describePage();
   }, [product, language]);
 
   if (!product) return <main className="page-shell">{error ? <p role="alert">{error}</p> : <PageLoading label={t.product.loading} />}</main>;
+  const french = language === 'fr' ? product.descriptionFr : undefined;
+  const description = french || product.description;
   const inStock = product.inventory > 0;
   return (
     <main className="page-shell product-page">
@@ -47,7 +49,7 @@ export function ProductPage({ onAdd }: ProductPageProps) {
           <h1>{product.name}</h1>
           <Text className="muted">{product.category}</Text>
           <p className="detail-price">{money(product.price)}</p>
-          <p className="detail-summary">{product.description}</p>
+          <p className="detail-summary">{description}</p>
           <div className="seller-note">
             <span className="maker-avatar">{product.seller.slice(0, 2).toUpperCase()}</span>
             <div><strong>{t.product.madeBy(product.seller)}</strong></div>
@@ -68,7 +70,7 @@ export function ProductPage({ onAdd }: ProductPageProps) {
         <TabList selectedValue={activeTab} onTabSelect={(_, data) => setActiveTab(String(data.value))}>
           <Tab value="details">{t.product.tabDetails}</Tab><Tab value="shipping">{t.product.tabShipping}</Tab><Tab value="reviews">{t.product.tabReviews}</Tab>
         </TabList>
-        {activeTab === 'details' && <p>{product.description || t.product.noDescription}</p>}
+        {activeTab === 'details' && <><p>{description || t.product.noDescription}</p>{french && french !== product.description && <p className="translation-note">{t.product.translated}</p>}</>}
         {activeTab === 'shipping' && <p>{t.product.shippingInfo}</p>}
         {activeTab === 'reviews' && <p>{t.product.noReviews}</p>}
       </section>

@@ -63,6 +63,15 @@ describe('pages for search engines and AI tools', () => {
     expect(structured(body).offers.availability).toBe('https://schema.org/OutOfStock');
   });
 
+  it('uses the French description on the French page only', async () => {
+    await addProduct('mug', { descriptionFr: 'Une grande tasse en grès, tournée et émaillée à la main.' });
+    const french = (await call('sitePage', '/fr/products/mug')).body;
+    expect(french).toContain('<p>Une grande tasse en grès');
+    expect(french).toContain('name="description" content="Une grande tasse');
+    expect(structured(french).description).toContain('Une grande tasse');
+    expect((await call('sitePage', '/products/mug')).body).not.toContain('Une grande tasse');
+  });
+
   it('does not let a seller put code or their own links into a page', async () => {
     const nasty = '</script><script>alert(1)</script><!--page-body--> $& "quoted" [x](https://evil.example)\n- [Fake](https://evil.example) padding padding';
     await addProduct('mug', { name: nasty, description: nasty, imageUrl: 'javascript:alert(1)' });

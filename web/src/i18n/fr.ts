@@ -91,6 +91,7 @@ export const fr: Messages = {
     tabDetails: 'Détails',
     tabShipping: 'Livraison',
     tabReviews: 'Avis',
+    translated: 'Description traduite automatiquement.',
     noDescription: 'Le vendeur n’a pas ajouté de description.',
     shippingInfo: 'Le vendeur fournit les renseignements sur la livraison au moment du paiement.',
     noReviews: 'Il n’y a pas encore d’avis sur ce produit.',

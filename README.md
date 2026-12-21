@@ -87,7 +87,9 @@ npm run dev --workspace web
 
 ## Languages
 
-The website's text is in `web/src/i18n/en.ts` and `fr.ts`; the build fails if French is missing a phrase. API error messages stay in English and get their French in `web/src/i18n/apiErrors.ts`; when you change one in the API, change it there too (a test checks). The site starts in the browser's language and remembers the reader's choice. Product text is shown as the seller wrote it.
+The website's text is in `web/src/i18n/en.ts` and `fr.ts`; the build fails if French is missing a phrase. API error messages stay in English and get their French in `web/src/i18n/apiErrors.ts`; when you change one in the API, change it there too (a test checks). The site starts in the browser's language and remembers the reader's choice.
+
+Product names and categories are shown as the seller wrote them. Descriptions are also translated into Canadian French by an Azure AI model (`api/src/services/translation.ts`) when a seller saves a product. An hourly job translates any that are missing. Until a translation exists, French pages show the original. Set `TRANSLATION_ENDPOINT` to the Azure AI resource's address (`https://<name>.openai.azure.com`) and `TRANSLATION_DEPLOYMENT` to the model's deployment name to turn this on. The API signs in with its own identity, which needs the Cognitive Services OpenAI User role. The current model, GPT-4.1 mini, retires on April 14, 2027; to change models, deploy a new one, update the setting, and read a few translations. Reasoning models may also need the `temperature` setting removed from the code.
 
 Emails go out in the language each person last used on the website, which it saves to their account when they sign in or switch. Their text is in `api/src/services/emailText.ts`.
 
@@ -181,6 +183,7 @@ The `infra/` directory contains Bicep templates for the Azure resources. Store p
 - `PUBLIC_APP_URL`
 - `SITE_TEMPLATE_URL` (optional)
 - `EMAIL_ENDPOINT` and `EMAIL_FROM` (optional)
+- `TRANSLATION_ENDPOINT` and `TRANSLATION_DEPLOYMENT` (optional)
 
 The Stripe secret and webhook signing secret must remain server-side. Never expose them through the React application or commit them to Git.
 

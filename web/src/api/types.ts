@@ -13,6 +13,7 @@ export interface Product {
   imageAlt: string;
   category: string;
   description: string;
+  descriptionFr?: string;
   inventory: number;
 }
 
