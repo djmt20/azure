@@ -1,3 +1,4 @@
+import { setCartCount } from '../cartCount';
 import type {
   CurrentUserResponse,
   HealthResponse,
@@ -146,6 +147,7 @@ function mapCart(response: {
     }>;
   };
 }): Cart {
+  setCartCount(response.cart.items.reduce((sum, item) => sum + item.quantity, 0));
   return {
     id: response.cart.id,
     total: response.cart.total,
@@ -204,6 +206,7 @@ export const liveClient = {
   },
 
   logout(): void {
+    setCartCount(0);
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(USER_KEY);
   },

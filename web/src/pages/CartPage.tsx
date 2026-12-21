@@ -18,6 +18,7 @@ export function CartPage() {
     });
   }, []);
   const subtotal = useMemo(() => cart?.items.reduce((sum, item) => sum + item.product.price * item.quantity, 0) ?? 0, [cart]);
+  const pieces = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
   const shipping = shippingBySeller(cart?.items ?? []);
 
   const updateQuantity = async (productId: string, quantity: number) => {
@@ -42,7 +43,7 @@ export function CartPage() {
     <main className="page-shell narrow-shell">
       <div className="section-heading page-title">
         <div><span className="eyebrow">A few good things</span><h1>Your cart</h1></div>
-        <Text className="muted">{cart.items.length} {cart.items.length === 1 ? 'piece' : 'pieces'}</Text>
+        <Text className="muted">{pieces} {pieces === 1 ? 'piece' : 'pieces'}</Text>
       </div>
       {error && <p className="cart-error" role="alert">{error}</p>}
       {cart.items.length === 0 ? (
