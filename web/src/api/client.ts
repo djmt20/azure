@@ -112,7 +112,6 @@ function mapProduct(
     sellerId: product.sellerId,
     seller: product.sellerName ?? product.sellerId,
     price: product.price,
-    status: product.inventory > 0 ? 'Ready to ship' : 'Out of stock',
     image: product.imageUrl ?? '',
     imageAlt: product.name,
     category: product.category,
@@ -130,10 +129,6 @@ function mapStatus({ status, paymentStatus, refundRequestedAt }: Order): OrderLa
   if (status === 'delivered') return 'Delivered';
   if (status === 'cancelled') return 'Cancelled';
   return 'Preparing';
-}
-
-function mapDate(value: string): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value));
 }
 
 function mapCart(response: {
@@ -279,7 +274,7 @@ export const liveClient = {
     }>('/orders');
     return response.items.map((order) => ({
       id: order.id,
-      date: mapDate(order.createdAt),
+      date: order.createdAt,
       items: order.items.map((item) => `${item.productName} × ${item.quantity}`).join(', '),
       total: order.total,
       refundedTotal: order.refundedTotal,

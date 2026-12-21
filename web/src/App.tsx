@@ -3,6 +3,7 @@ import { Route, Routes, useNavigate } from 'react-router-dom';
 import { Toast, ToastTitle, Toaster, useId, useToastController } from '@fluentui/react-components';
 import { api } from './api/index';
 import type { MarketplaceUser, Product } from './api/types';
+import { useI18n } from './i18n';
 import { Layout } from './components/Layout';
 import { AuthPages } from './pages/AuthPages';
 import { CartPage } from './pages/CartPage';
@@ -13,6 +14,7 @@ import { ProductPage } from './pages/ProductPage';
 import { SellerDashboardPage } from './pages/SellerDashboardPage';
 
 export default function App() {
+  const { t, errorText } = useI18n();
   const [user, setUser] = useState<MarketplaceUser | null>(null);
   const toasterId = useId('app-toaster');
   const { dispatchToast } = useToastController(toasterId);
@@ -26,10 +28,10 @@ export default function App() {
     }
     try {
       await api.addToCart(product, quantity);
-      dispatchToast(<Toast><ToastTitle>{product.name} added to your cart</ToastTitle></Toast>, { intent: 'success', timeout: 2400 });
+      dispatchToast(<Toast><ToastTitle>{t.toast.added(product.name)}</ToastTitle></Toast>, { intent: 'success', timeout: 2400 });
       if (window.location.pathname.startsWith('/products/')) navigate('/cart');
     } catch (reason) {
-      dispatchToast(<Toast><ToastTitle>{reason instanceof Error ? reason.message : 'Could not add this item.'}</ToastTitle></Toast>, { intent: 'error' });
+      dispatchToast(<Toast><ToastTitle>{errorText(reason, t.toast.addFailed)}</ToastTitle></Toast>, { intent: 'error' });
     }
   };
 
@@ -55,7 +57,7 @@ export default function App() {
           <Route path="*" element={<DiscoverPage onAdd={(product) => void addToCart(product)} />} />
         </Route>
       </Routes>
-      <footer className="site-footer"><span>Hearth &amp; Hand</span><span>Independent makers, thoughtfully collected.</span><span>Small batch. Big heart.</span></footer>
+      <footer className="site-footer"><span>Hearth &amp; Hand</span><span>{t.tagline}</span><span>{t.footerMotto}</span></footer>
     </>
   );
 }

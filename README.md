@@ -4,7 +4,7 @@ A headless marketplace application deployed on Azure. The project includes a Rea
 
 ## Architecture
 
-- `web/`: React and Vite storefront
+- `web/`: React and Vite storefront, in English and French
 - `api/`: TypeScript Azure Functions API
 - `shared/`: Shared TypeScript types and validation schemas
 - `api/migrations/`: Versioned PostgreSQL schema migrations
@@ -85,6 +85,10 @@ npm run dev --workspace web
 
 ```
 
+## Languages
+
+The website's text is in `web/src/i18n/en.ts` and `fr.ts`; the build fails if French is missing a phrase. API error messages stay in English and get their French in `web/src/i18n/apiErrors.ts`; when you change one in the API, change it there too (a test checks). The site starts in the browser's language and remembers the reader's choice. Product text is shown as the seller wrote it, and emails are in English.
+
 ## Stripe Connect Setup
 
 Use a Stripe sandbox and set `STRIPE_SECRET_KEY` to a server-side key with the required permissions. Set `PUBLIC_APP_URL` to the frontend origin and `STRIPE_PLATFORM_FEE_RATE` to the platform's share of each product subtotal (the sample defaults to 10%). The platform also pays Stripe processing fees; confirm your fee covers them.
@@ -144,7 +148,7 @@ Do not commit database dumps, live customer data, passwords, or connection strin
 
 ## Testing
 
-Run the API test suite:
+Run the API and website tests:
 
 ```bash
 npm test

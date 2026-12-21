@@ -4,12 +4,15 @@ import { AddRegular } from '@fluentui/react-icons';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/index';
 import type { Product } from '../api/types';
+import { useI18n } from '../i18n';
+import { FREE_OVER, PER_SELLER } from '../shipping';
 
 interface ProductPageProps {
   onAdd: (product: Product, quantity?: number) => void;
 }
 
 export function ProductPage({ onAdd }: ProductPageProps) {
+  const { t, money, wholeMoney, errorText } = useI18n();
   const { slug = 'hand-thrown-mug' } = useParams();
   const [product, setProduct] = useState<Product>();
   const [quantity, setQuantity] = useState(1);
@@ -19,46 +22,46 @@ export function ProductPage({ onAdd }: ProductPageProps) {
     setError('');
     void api.getProduct(slug).then((value) => {
       setProduct(value);
-      if (!value) setError('This product is no longer available.');
-    }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Product details could not be loaded.'));
+      if (!value) setError(t.product.gone);
+    }).catch((reason: unknown) => setError(errorText(reason, t.product.loadFailed)));
   }, [slug]);
 
-  if (!product) return <main className="page-shell"><p role={error ? 'alert' : undefined}>{error || 'Finding this maker’s piece…'}</p></main>;
+  if (!product) return <main className="page-shell"><p role={error ? 'alert' : undefined}>{error || t.product.loading}</p></main>;
   return (
     <main className="page-shell product-page">
-      <Link to="/" className="back-link">← Back to discovering</Link>
+      <Link to="/" className="back-link">{t.product.back}</Link>
       <section className="product-detail">
         <div className="product-detail-image">
           <img src={product.image} alt={product.imageAlt} />
-          <span className="image-note">Handmade, never mass-produced</span>
+          <span className="image-note">{t.product.imageNote}</span>
         </div>
         <div className="product-detail-info">
           <Badge appearance="tint" color="brand">{product.seller}</Badge>
           <h1>{product.name}</h1>
           <Text className="muted">{product.category}</Text>
-          <p className="detail-price">${product.price.toFixed(2)}</p>
+          <p className="detail-price">{money(product.price)}</p>
           <p className="detail-summary">{product.description}</p>
           <div className="seller-note">
             <span className="maker-avatar">{product.seller.slice(0, 2).toUpperCase()}</span>
-            <div><strong>Made by {product.seller}</strong></div>
+            <div><strong>{t.product.madeBy(product.seller)}</strong></div>
           </div>
           <div className="purchase-row">
-            <label htmlFor="quantity">Quantity</label>
+            <label htmlFor="quantity">{t.product.quantity}</label>
             <select id="quantity" value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>
               {[1, 2, 3].map((value) => <option key={value} value={value}>{value}</option>)}
             </select>
           </div>
-          <Button appearance="primary" disabled={product.inventory === 0} icon={<AddRegular />} onClick={() => onAdd(product, quantity)}>Add to cart</Button>
-          <p className="shipping-note">Complimentary shipping on orders over $50 · Thoughtfully packed</p>
+          <Button appearance="primary" disabled={product.inventory === 0} icon={<AddRegular />} onClick={() => onAdd(product, quantity)}>{t.product.add}</Button>
+          <p className="shipping-note">{t.product.shippingNote(wholeMoney(PER_SELLER), wholeMoney(FREE_OVER))}</p>
         </div>
       </section>
       <section className="product-information">
         <TabList selectedValue={activeTab} onTabSelect={(_, data) => setActiveTab(String(data.value))}>
-          <Tab value="details">Details</Tab><Tab value="shipping">Shipping</Tab><Tab value="reviews">Reviews</Tab>
+          <Tab value="details">{t.product.tabDetails}</Tab><Tab value="shipping">{t.product.tabShipping}</Tab><Tab value="reviews">{t.product.tabReviews}</Tab>
         </TabList>
-        {activeTab === 'details' && <p>{product.description || 'The seller has not added a product description.'}</p>}
-        {activeTab === 'shipping' && <p>Shipping information is provided by the seller during checkout.</p>}
-        {activeTab === 'reviews' && <p>There are no reviews available for this product.</p>}
+        {activeTab === 'details' && <p>{product.description || t.product.noDescription}</p>}
+        {activeTab === 'shipping' && <p>{t.product.shippingInfo}</p>}
+        {activeTab === 'reviews' && <p>{t.product.noReviews}</p>}
       </section>
     </main>
   );

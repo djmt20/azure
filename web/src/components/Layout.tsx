@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 import { Button, Text } from '@fluentui/react-components';
-import { Cart24Regular, Search24Regular } from '@fluentui/react-icons';
+import { Cart24Regular, Person24Regular, Search24Regular } from '@fluentui/react-icons';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/index';
 import type { MarketplaceUser } from '../api/types';
 import { useCartCount } from '../cartCount';
+import { useI18n } from '../i18n';
+import { LanguageButton } from './LanguageButton';
 
 interface LayoutProps {
   user: MarketplaceUser | null;
@@ -12,15 +14,16 @@ interface LayoutProps {
 }
 
 const navigation = [
-  { to: '/', label: 'Discover' },
-  { to: '/cart', label: 'Cart' },
-  { to: '/seller/dashboard', label: 'Seller Dashboard' },
-  { to: '/orders', label: 'My purchases' },
-];
+  { to: '/', label: 'discover' },
+  { to: '/cart', label: 'cart' },
+  { to: '/seller/dashboard', label: 'seller' },
+  { to: '/orders', label: 'purchases' },
+] as const;
 
 export function Layout({ user, onLogout }: LayoutProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { t } = useI18n();
   const cartCount = useCartCount();
   const signedIn = user !== null;
   // The cart and checkout pages load the cart themselves. Elsewhere, moving between
@@ -36,27 +39,28 @@ export function Layout({ user, onLogout }: LayoutProps) {
   return (
     <div className="app-shell">
       <header className="site-header">
-        <Link className="brand" to="/" aria-label="Hearth and Hand home">
+        <Link className="brand" to="/" aria-label={t.nav.home}>
           <span className="brand-mark">HH</span>
           <span>Hearth <span className="brand-amp">&amp;</span> Hand</span>
         </Link>
         <div className="header-actions">
-          <Button appearance="subtle" icon={<Search24Regular />} aria-label="Search products" onClick={() => navigate('/#products')} />
-          <Button as="a" href="/cart" appearance="subtle" icon={<span className="cart-icon"><Cart24Regular />{cartCount > 0 && <span className="cart-count">{cartCount > 99 ? '99+' : cartCount}</span>}</span>} aria-label={cartCount > 0 ? `View cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'View cart'} />
+          <LanguageButton />
+          <Button appearance="subtle" icon={<Search24Regular />} className="header-search" aria-label={t.nav.search} onClick={() => navigate('/#products')} />
+          <Button as="a" href="/cart" appearance="subtle" icon={<span className="cart-icon"><Cart24Regular />{cartCount > 0 && <span className="cart-count">{cartCount > 99 ? '99+' : cartCount}</span>}</span>} aria-label={t.nav.viewCart(cartCount)} />
           {user ? (
-            <button className="avatar-button" onClick={onLogout} title={`Sign out ${user.name}`}>
+            <button className="avatar-button" onClick={onLogout} title={t.nav.signOut(user.name)}>
               {user.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()}
             </button>
-          ) : <Button appearance="subtle" onClick={() => navigate('/login')}>Sign in</Button>}
+          ) : <Button appearance="subtle" className="sign-in-button" icon={<Person24Regular />} aria-label={t.signIn} onClick={() => navigate('/login')}><span className="sign-in-label">{t.signIn}</span></Button>}
         </div>
       </header>
-      <nav className="primary-nav" aria-label="Main navigation">
+      <nav className="primary-nav" aria-label={t.nav.main}>
         {navigation.map((item) => (
           <NavLink key={item.to} className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`} to={item.to} end={item.to === '/'}>
-            {item.label}
+            {t.nav[item.label]}
           </NavLink>
         ))}
-        <Text className="nav-tagline">Independent makers, thoughtfully collected.</Text>
+        <Text className="nav-tagline">{t.tagline}</Text>
       </nav>
       <Outlet />
     </div>

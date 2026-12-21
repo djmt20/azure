@@ -5,12 +5,15 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { api } from '../api/index';
 import type { CreateAccountInput } from '../api/types';
+import { LanguageButton } from '../components/LanguageButton';
+import { useI18n } from '../i18n';
 
 interface AuthPagesProps {
   onAuthenticated: () => void;
 }
 
 export function AuthPages({ onAuthenticated }: AuthPagesProps) {
+  const { t, errorText } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const createAccount = location.pathname === '/create-account';
@@ -37,9 +40,9 @@ export function AuthPages({ onAuthenticated }: AuthPagesProps) {
       navigate('/');
     } catch (reason) {
       if (!createAccount && reason instanceof ApiError && reason.status === 401) {
-        setError('We couldn’t sign you in. Check the email and password, or create an account if you haven’t registered yet.');
+        setError(t.auth.wrongPassword);
       } else {
-        setError(reason instanceof Error ? reason.message : 'We couldn’t complete that request.');
+        setError(errorText(reason, t.auth.failed));
       }
     } finally {
       setBusy(false);
@@ -48,25 +51,25 @@ export function AuthPages({ onAuthenticated }: AuthPagesProps) {
 
   return (
     <main className="auth-page">
-      <Link className="auth-brand" to="/"><span className="brand-mark">HH</span> Hearth <span className="brand-amp">&amp;</span> Hand</Link>
+      <div className="auth-header"><Link className="auth-brand" to="/"><span className="brand-mark">HH</span> Hearth <span className="brand-amp">&amp;</span> Hand</Link><LanguageButton /></div>
       <section className="auth-panel">
-        <div className="auth-image"><span className="eyebrow">A little more personal</span><p>Good things begin with the people who make them.</p></div>
+        <div className="auth-image"><span className="eyebrow">{t.auth.imageEyebrow}</span><p>{t.auth.imageText}</p></div>
         <div className="auth-form-wrap">
-          <Link className="back-link" to="/"><ArrowLeftRegular /> Back to the marketplace</Link>
-          <span className="eyebrow">{createAccount ? 'Join our community' : 'Welcome back'}</span>
-          <h1>{createAccount ? 'Create your account' : 'Come on in.'}</h1>
-          <p className="auth-intro">{createAccount ? 'Save your favorites and follow the makers you love.' : 'Your favorite makers are just a sign-in away.'}</p>
+          <Link className="back-link" to="/"><ArrowLeftRegular /> {t.auth.back}</Link>
+          <span className="eyebrow">{createAccount ? t.auth.joinEyebrow : t.auth.welcomeEyebrow}</span>
+          <h1>{createAccount ? t.auth.joinTitle : t.auth.welcomeTitle}</h1>
+          <p className="auth-intro">{createAccount ? t.auth.joinText : t.auth.welcomeText}</p>
           <form onSubmit={(event) => void submit(event)} className="auth-form">
-            {createAccount && <label>Name<Input required autoComplete="name" value={name} onChange={(_, data) => setName(data.value)} placeholder="Your name" /></label>}
-            <label>Email address<Input required type="email" autoComplete="email" value={email} onChange={(_, data) => setEmail(data.value)} placeholder="you@example.com" /></label>
-            <label>Password<Input required type="password" autoComplete={createAccount ? 'new-password' : 'current-password'} minLength={createAccount ? 12 : 1} value={password} onChange={(_, data) => setPassword(data.value)} placeholder={createAccount ? 'At least 12 characters' : 'Your password'} /></label>
+            {createAccount && <label>{t.auth.name}<Input required autoComplete="name" value={name} onChange={(_, data) => setName(data.value)} placeholder={t.auth.namePlaceholder} /></label>}
+            <label>{t.auth.email}<Input required type="email" autoComplete="email" value={email} onChange={(_, data) => setEmail(data.value)} placeholder={t.auth.emailPlaceholder} /></label>
+            <label>{t.auth.password}<Input required type="password" autoComplete={createAccount ? 'new-password' : 'current-password'} minLength={createAccount ? 12 : 1} value={password} onChange={(_, data) => setPassword(data.value)} placeholder={createAccount ? t.auth.newPasswordPlaceholder : t.auth.passwordPlaceholder} /></label>
             {error && <div className="form-error" role="alert">{error}</div>}
-            <Button type="submit" appearance="primary" disabled={busy} icon={<ArrowRightRegular />} iconPosition="after">{busy ? 'One moment…' : createAccount ? 'Create account' : 'Sign in'}</Button>
+            <Button type="submit" appearance="primary" disabled={busy} icon={<ArrowRightRegular />} iconPosition="after">{busy ? t.auth.busy : createAccount ? t.createAccount : t.signIn}</Button>
           </form>
-          <p className="auth-switch">{createAccount ? 'Already have an account?' : 'New around here?'} <Link to={createAccount ? '/login' : '/create-account'}>{createAccount ? 'Sign in' : 'Create an account'}</Link></p>
+          <p className="auth-switch">{createAccount ? t.auth.haveAccount : t.auth.newHere} <Link to={createAccount ? '/login' : '/create-account'}>{createAccount ? t.signIn : t.auth.createLink}</Link></p>
         </div>
       </section>
-      <Text className="auth-footnote">Made thoughtfully, for the things you keep.</Text>
+      <Text className="auth-footnote">{t.auth.footnote}</Text>
     </main>
   );
 }

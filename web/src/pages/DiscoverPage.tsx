@@ -4,6 +4,7 @@ import { ArrowRightRegular } from '@fluentui/react-icons';
 import { Link } from 'react-router-dom';
 import { api } from '../api/index';
 import type { Product } from '../api/types';
+import { useI18n } from '../i18n';
 import { ProductCard } from '../components/ProductCard';
 
 interface DiscoverPageProps {
@@ -11,13 +12,14 @@ interface DiscoverPageProps {
 }
 
 export function DiscoverPage({ onAdd }: DiscoverPageProps) {
+  const { t, errorText } = useI18n();
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [categorySearch, setCategorySearch] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
     void api.getProducts().then(setProducts).catch((reason: unknown) => {
-      setError(reason instanceof Error ? reason.message : 'Products could not be loaded.');
+      setError(errorText(reason, t.discover.loadFailed));
     });
   }, []);
 
@@ -33,35 +35,35 @@ export function DiscoverPage({ onAdd }: DiscoverPageProps) {
     <main className="page-shell">
       <section className="hero">
         <div className="hero-copy">
-          <span className="eyebrow">Small-batch finds</span>
-          <h1>Meet makers worth discovering</h1>
-          <p>Objects with a story, selected from independent studios across the country.</p>
-          <Button appearance="primary" as="a" href="#products" icon={<ArrowRightRegular />} iconPosition="after">Explore new arrivals</Button>
+          <span className="eyebrow">{t.discover.heroEyebrow}</span>
+          <h1>{t.discover.heroTitle}</h1>
+          <p>{t.discover.heroText}</p>
+          <Button appearance="primary" as="a" href="#products" icon={<ArrowRightRegular />} iconPosition="after">{t.discover.heroButton}</Button>
         </div>
-        <div className="hero-image" role="img" aria-label="A warm, curated collection of handmade goods" />
-        <div className="hero-stamp"><span>Made with</span><strong>intention</strong></div>
+        <div className="hero-image" role="img" aria-label={t.discover.heroImage} />
+        <div className="hero-stamp"><span>{t.discover.stampTop}</span><strong>{t.discover.stampBottom}</strong></div>
       </section>
       <section id="products" className="content-section">
         <div className="section-heading discover-heading">
-          <div><span className="eyebrow">The maker edit</span><h2>Fresh from the studio</h2></div>
+          <div><span className="eyebrow">{t.discover.eyebrow}</span><h2>{t.discover.title}</h2></div>
           <div className="discover-tools">
             <label className="category-search">
-              <span>Search category</span>
+              <span>{t.discover.searchCategory}</span>
               <input
                 type="search"
                 value={categorySearch}
                 onChange={(event) => setCategorySearch(event.target.value)}
-                placeholder="e.g. ceramics"
+                placeholder={t.discover.searchPlaceholder}
               />
             </label>
             <label className="category-filter">
-              <span>Category</span>
+              <span>{t.discover.category}</span>
               <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}>
-                <option value="all">All categories</option>
+                <option value="all">{t.discover.allCategories}</option>
                 {categories.map((category) => <option key={category} value={category}>{category}</option>)}
               </select>
             </label>
-            <Text className="muted">{filteredProducts.length} thoughtful {filteredProducts.length === 1 ? 'piece' : 'pieces'}</Text>
+            <Text className="muted">{t.discover.count(filteredProducts.length)}</Text>
           </div>
         </div>
         <div className="product-grid">
@@ -71,13 +73,13 @@ export function DiscoverPage({ onAdd }: DiscoverPageProps) {
         {!error && filteredProducts.length === 0 && (
           <p className="no-orders">
             {products.length === 0
-              ? 'No products are available yet. Check back soon to discover independent makers.'
-              : 'No products are available in this category.'}
+              ? t.discover.none
+              : t.discover.noneInCategory}
           </p>
         )}
         <div className="maker-callout">
-          <div><span className="eyebrow">A good thing, made slowly</span><h2>Every piece has a person behind it.</h2></div>
-          <Link className="text-link" to="/seller/dashboard">Meet our makers <ArrowRightRegular /></Link>
+          <div><span className="eyebrow">{t.discover.calloutEyebrow}</span><h2>{t.discover.calloutTitle}</h2></div>
+          <Link className="text-link" to="/seller/dashboard">{t.discover.calloutLink} <ArrowRightRegular /></Link>
         </div>
       </section>
     </main>
