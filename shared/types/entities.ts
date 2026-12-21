@@ -88,6 +88,8 @@ export interface Order {
   stripePaymentIntentId?: string;
   stripeTransferId?: string;
   payoutStatus: 'pending' | 'transferred' | 'not_required' | 'reversed';
+  /** Set while the seller's refund request waits for an admin, and kept once it is approved. */
+  refundRequestedAt?: string;
   stripeRefundId?: string;
   /** What the buyer got back, including shipping and tax. */
   refundedTotal?: number;

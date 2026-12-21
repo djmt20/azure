@@ -120,9 +120,10 @@ function mapProduct(
   };
 }
 
-function mapStatus({ status, paymentStatus }: Order): OrderLabel {
+function mapStatus({ status, paymentStatus, refundRequestedAt }: Order): OrderLabel {
   if (paymentStatus === 'refunded') return 'Refunded';
   if (paymentStatus === 'refunding') return 'Refund pending';
+  if (paymentStatus === 'paid' && refundRequestedAt) return 'Refund requested';
   if (paymentStatus === 'refund_failed') return 'Refund rejected';
   if (status === 'shipped') return 'Shipped';
   if (status === 'delivered') return 'Delivered';
@@ -333,6 +334,7 @@ export const liveClient = {
     const response = await request<Omit<OrderListResponse, 'items'> & {
       items: Array<Order & {
         buyerName: string;
+        sellerName: string;
         items: Array<{ productName: string; quantity: number }>;
       }>;
       storefrontName: string;
@@ -340,6 +342,8 @@ export const liveClient = {
     const orders = response.items.map((order) => ({
       id: order.id,
       buyer: order.buyerName,
+      seller: order.sellerName,
+      total: order.total,
       product: order.items.map((item) => `${item.productName} × ${item.quantity}`).join(', '),
       status: mapStatus(order),
       refundedTotal: order.refundedTotal,
@@ -364,6 +368,10 @@ export const liveClient = {
   async refundSellerOrder(id: string): Promise<Order> {
     const response = await request<{ order: Order }>(`/seller/orders/${encodeURIComponent(id)}/refund`, { method: 'POST' });
     return response.order;
+  },
+
+  async cancelRefundRequest(id: string): Promise<void> {
+    await request<{ order: Order }>(`/seller/orders/${encodeURIComponent(id)}/refund`, { method: 'DELETE' });
   },
 
   async settleRejectedRefund(id: string): Promise<Order> {

@@ -52,6 +52,8 @@ await import('../src/functions/checkout.js');
 await import('../src/functions/stripeWebhook.js');
 await import('../src/functions/refundSellerOrder.js');
 await import('../src/functions/settleRejectedRefund.js');
+await import('../src/functions/listSellerOrders.js');
+await import('../src/functions/listOrders.js');
 await import('../src/functions/updateSellerOrder.js');
 const { SHIPPING_RULE, shippingBySeller, splitSellerPayouts } = await import('../src/services/payouts.js');
 
@@ -259,7 +261,10 @@ describe('Stripe Connect integration', () => {
       let transfers: any[];
       let refunds: any[];
 
+      const asSeller = () => { mocks.services.current.auth = { authenticate: () => ({ id: userId, email: 'seller@example.test', role: 'seller' }) }; };
+      const asAdmin = () => { mocks.services.current.auth = { authenticate: () => ({ id: 'admin', email: 'admin@example.test', role: 'admin' }) }; };
       const refund = (id = orderId) => invoke('refundSellerOrder', {}, {}, { id });
+      const cancel = (id = orderId) => invoke('cancelRefundRequest', {}, {}, { id });
       const order = (id = orderId) => database.findById<any>('orders', id);
       const stock = async () => (await database.findById<any>('products', productId)).inventory;
 
@@ -287,6 +292,7 @@ describe('Stripe Connect integration', () => {
         mocks.paymentIntentRetrieve.mockResolvedValue({ latest_charge: { ...settled, amount: 5876, amount_refunded: 0, disputed: false } });
         await deliver();
         orderId = (await database.findOne<any>('orders', { sellerId })).id;
+        asAdmin();
       });
 
       it('takes back only that seller’s payout and returns what the buyer paid for the order', async () => {
@@ -308,12 +314,60 @@ describe('Stripe Connect integration', () => {
         expect(await stock()).toBe(5);
       });
 
-      it('only lets the seller of the order, or an admin, refund it', async () => {
+      it('waits for an admin to approve a refund the seller asks for', async () => {
+        asSeller();
+        const response = await refund();
+        expect(response.status).toBe(202);
+        const { refundRequestedAt } = response.jsonBody.order;
+        expect(refundRequestedAt).toBeTruthy();
+        expect((await refund()).jsonBody.order.refundRequestedAt).toBe(refundRequestedAt);
+        expect(await order()).toMatchObject({ paymentStatus: 'paid', payoutStatus: 'transferred', status: 'processing' });
+        expect(mocks.reversalCreate).not.toHaveBeenCalled();
+        expect(mocks.refundCreate).not.toHaveBeenCalled();
+        asAdmin();
+        expect((await refund()).jsonBody.order.paymentStatus).toBe('refunded');
+        expect((await cancel()).status).toBe(409);
+      });
+
+      it('never lets a seller move money, whatever state the refund is in', async () => {
+        asSeller();
+        for (const paymentStatus of ['refunding', 'refund_failed', 'refunded']) {
+          await database.update('orders', orderId, { paymentStatus });
+          expect((await refund()).status).toBe(409);
+        }
+        expect(mocks.reversalCreate).not.toHaveBeenCalled();
+        expect(mocks.refundCreate).not.toHaveBeenCalled();
+      });
+
+      it('lets an admin decline a request, or the seller withdraw it', async () => {
+        for (const canceller of [asAdmin, asSeller]) {
+          asSeller();
+          await refund();
+          canceller();
+          expect((await cancel()).status).toBe(200);
+          expect((await order()).refundRequestedAt).toBeFalsy();
+          expect((await cancel()).status).toBe(409);
+        }
+        expect(mocks.refundCreate).not.toHaveBeenCalled();
+      });
+
+      it('keeps sellers away from the orders of other sellers', async () => {
+        asSeller();
         const other = (await database.findOne<any>('orders', { sellerId: otherSellerId })).id;
         expect((await refund(other)).status).toBe(403);
-        expect(mocks.refundCreate).not.toHaveBeenCalled();
-        mocks.services.current.auth = { authenticate: () => ({ id: userId, email: 'admin@example.test', role: 'admin' }) };
-        expect((await refund(other)).status).toBe(200);
+        await database.update('orders', other, { refundRequestedAt: 'yes' });
+        expect((await cancel(other)).status).toBe(403);
+      });
+
+      it('shows admins waiting requests first, and never shows them to the buyer', async () => {
+        const older = (await database.findAll<any>('orders', { orderBy: 'createdAt', orderDirection: 'desc' })).at(-1).id;
+        await database.update('orders', older, { refundRequestedAt: 'yes' });
+        const listed = (await invoke('listSellerOrders')).jsonBody.items;
+        expect(listed[0]).toMatchObject({ id: older, refundRequestedAt: 'yes', sellerName: expect.stringMatching(/Maker|Other/) });
+        asSeller();
+        const bought = (await invoke('listOrders')).jsonBody.items;
+        expect(bought).toHaveLength(2);
+        expect(bought.every((item: any) => item.refundRequestedAt === undefined)).toBe(true);
       });
 
       it('refunds nobody when the seller’s balance is too low, and works later', async () => {
@@ -426,8 +480,9 @@ describe('Stripe Connect integration', () => {
         expect(again.status).toBe(409);
         expect(again.jsonBody.error.message).toContain('another way');
         expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
+        asSeller();
         expect((await settle()).status).toBe(403);
-        mocks.services.current.auth = { authenticate: () => ({ id: userId, email: 'admin@example.test', role: 'admin' }) };
+        asAdmin();
         expect((await settle()).jsonBody.order.paymentStatus).toBe('refunded');
         expect((await settle()).status).toBe(409);
         // Stripe can repeat the event.

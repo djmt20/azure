@@ -1,6 +1,6 @@
 import { app } from '@azure/functions';
 import { paginationSchema } from '../../../shared/schemas/validation.js';
-import type { Order, User } from '../../../shared/types/entities.js';
+import type { Order, Seller, User } from '../../../shared/types/entities.js';
 import { ForbiddenError } from '../errors/errorTypes.js';
 import { requireUser } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
@@ -23,12 +23,16 @@ app.http('listSellerOrders', {
     const orders = await database.findAll<Order>('orders', {
       filter: seller ? { sellerId: seller.id } : {}, orderBy: 'createdAt', orderDirection: 'desc',
     });
+    // Requests waiting for an admin come first, so that none is missed further down the list.
+    const waiting = (order: Order) => Number(order.paymentStatus === 'paid' && Boolean(order.refundRequestedAt));
+    if (!seller) orders.sort((a, b) => waiting(b) - waiting(a));
     const detailedOrders = await Promise.all(orders.slice(offset, offset + limit).map(async (order) => {
-      const [buyer, items] = await Promise.all([
+      const [buyer, orderSeller, items] = await Promise.all([
         database.findById<User>('users', order.userId),
+        seller ?? database.findById<Seller>('sellers', order.sellerId),
         database.findAll<{ productName: string; quantity: number }>('orderItems', { filter: { orderId: order.id } }),
       ]);
-      return { ...order, buyerName: buyer?.displayName ?? 'Marketplace customer', items };
+      return { ...order, buyerName: buyer?.displayName ?? 'Marketplace customer', sellerName: orderSeller?.displayName ?? '', items };
     }));
     return {
       status: 200,

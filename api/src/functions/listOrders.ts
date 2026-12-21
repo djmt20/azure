@@ -23,7 +23,8 @@ app.http('listOrders', {
       const items = await database.findAll<{ productName: string; quantity: number }>('orderItems', {
         filter: { orderId: order.id },
       });
-      return { ...order, items };
+      // A request is between the seller and the marketplace until it is approved.
+      return { ...order, refundRequestedAt: undefined, items };
     }));
     return {
       status: 200,
