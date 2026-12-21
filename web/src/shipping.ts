@@ -8,8 +8,8 @@ export interface SellerShipping {
 
 // Shown before payment only. The API sets the real charge: keep in step with SHIPPING_RULE in
 // api/src/services/payouts.ts.
-const PER_SELLER = 6;
-const FREE_OVER = 50;
+export const PER_SELLER = 6;
+export const FREE_OVER = 50;
 
 /** Each seller sends their own parcel: $6, or free when the items from that seller are over $50. */
 export function shippingBySeller(items: Cart['items']): SellerShipping[] {

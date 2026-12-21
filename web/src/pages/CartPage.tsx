@@ -5,16 +5,18 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/index';
 import type { Cart } from '../api/types';
 import { ShippingRows } from '../components/ShippingRows';
-import { shippingBySeller, shippingTotal } from '../shipping';
+import { useI18n } from '../i18n';
+import { FREE_OVER, PER_SELLER, shippingBySeller, shippingTotal } from '../shipping';
 
 export function CartPage() {
+  const { t, money, wholeMoney, errorText } = useI18n();
   const [cart, setCart] = useState<Cart | null>(null);
   const [error, setError] = useState('');
   const [updatingProductId, setUpdatingProductId] = useState<string | null>(null);
   const navigate = useNavigate();
   useEffect(() => {
     void api.getCart().then(setCart).catch((reason: unknown) => {
-      setError(reason instanceof Error ? reason.message : 'Your cart could not be loaded.');
+      setError(errorText(reason, t.cart.loadFailed));
     });
   }, []);
   const subtotal = useMemo(() => cart?.items.reduce((sum, item) => sum + item.product.price * item.quantity, 0) ?? 0, [cart]);
@@ -27,7 +29,7 @@ export function CartPage() {
     try {
       setCart(await api.updateCartItemQuantity(productId, quantity));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The quantity could not be updated.');
+      setError(errorText(reason, t.cart.quantityFailed));
     } finally {
       setUpdatingProductId(null);
     }
@@ -35,38 +37,38 @@ export function CartPage() {
 
   if (!cart) return (
     <main className="page-shell narrow-shell">
-      <p role={error ? 'alert' : undefined}>{error || 'Loading your cart…'}</p>
-      {error && <Button appearance="primary" onClick={() => navigate('/login')}>Sign in to view your cart</Button>}
+      <p role={error ? 'alert' : undefined}>{error || t.cart.loading}</p>
+      {error && <Button appearance="primary" onClick={() => navigate('/login')}>{t.cart.signIn}</Button>}
     </main>
   );
   return (
     <main className="page-shell narrow-shell">
       <div className="section-heading page-title">
-        <div><span className="eyebrow">A few good things</span><h1>Your cart</h1></div>
-        <Text className="muted">{pieces} {pieces === 1 ? 'piece' : 'pieces'}</Text>
+        <div><span className="eyebrow">{t.cart.eyebrow}</span><h1>{t.cart.title}</h1></div>
+        <Text className="muted">{t.cart.count(pieces)}</Text>
       </div>
       {error && <p className="cart-error" role="alert">{error}</p>}
       {cart.items.length === 0 ? (
         <Card className="empty-cart">
-          <div className="empty-art">✳</div><h2>Your next favorite is out there.</h2>
-          <p>Your cart is waiting for something made with care.</p>
-          <Button appearance="primary" onClick={() => navigate('/')}>Discover handmade</Button>
+          <div className="empty-art">✳</div><h2>{t.cart.emptyTitle}</h2>
+          <p>{t.cart.emptyText}</p>
+          <Button appearance="primary" onClick={() => navigate('/')}>{t.cart.emptyButton}</Button>
         </Card>
       ) : (
         <>
           <div className="cart-layout">
-            <section className="cart-items" aria-label="Cart items">
+            <section className="cart-items" aria-label={t.cart.items}>
               {cart.items.map(({ product, quantity }) => (
                 <article className="cart-item" key={product.id}>
                   <img src={product.image} alt={product.imageAlt} />
                   <div className="cart-item-copy">
                     <span className="eyebrow">{product.seller}</span>
                     <h2><Link to={`/products/${product.slug}`}>{product.name}</Link></h2>
-                    <div className="cart-quantity" aria-label={`Quantity for ${product.name}`}>
+                    <div className="cart-quantity" aria-label={t.cart.quantityFor(product.name)}>
                       <Button
                         appearance="subtle"
                         icon={<SubtractRegular />}
-                        aria-label={`Decrease ${product.name} quantity`}
+                        aria-label={t.cart.decrease(product.name)}
                         disabled={updatingProductId !== null || quantity <= 1}
                         onClick={() => void updateQuantity(product.id, quantity - 1)}
                       />
@@ -74,25 +76,25 @@ export function CartPage() {
                       <Button
                         appearance="subtle"
                         icon={<AddRegular />}
-                        aria-label={`Increase ${product.name} quantity`}
+                        aria-label={t.cart.increase(product.name)}
                         disabled={updatingProductId !== null || quantity >= Math.min(product.inventory, 99)}
                         onClick={() => void updateQuantity(product.id, quantity + 1)}
                       />
                     </div>
                     <Text className="cart-stock">
                       {product.inventory > 0
-                        ? `${product.inventory} available`
-                        : 'Out of stock'}
+                        ? t.cart.available(product.inventory)
+                        : t.outOfStock}
                     </Text>
                   </div>
-                  <strong>${(product.price * quantity).toFixed(2)}</strong>
+                  <strong>{money(product.price * quantity)}</strong>
                   <Button
                     appearance="subtle"
                     icon={<DeleteRegular />}
-                    aria-label={`Remove ${product.name}`}
+                    aria-label={t.removeItem(product.name)}
                     onClick={() => {
                       void api.removeFromCart(product.id).then(setCart).catch((reason: unknown) => {
-                        setError(reason instanceof Error ? reason.message : 'The item could not be removed.');
+                        setError(errorText(reason, t.cart.removeFailed));
                       });
                     }}
                   />
@@ -100,16 +102,16 @@ export function CartPage() {
               ))}
             </section>
             <Card className="order-summary">
-              <span className="eyebrow">Order summary</span>
-              <div><span>Subtotal</span><strong>${subtotal.toFixed(2)}</strong></div>
+              <span className="eyebrow">{t.cart.summary}</span>
+              <div><span>{t.subtotal}</span><strong>{money(subtotal)}</strong></div>
               <ShippingRows shipping={shipping} />
-              <div><span>Tax</span><span className="muted">Calculated at payment</span></div>
-              <div className="summary-total"><strong>Total before tax</strong><strong>${(subtotal + shippingTotal(shipping)).toFixed(2)}</strong></div>
-              <Button appearance="primary" icon={<ArrowRightRegular />} iconPosition="after" onClick={() => navigate('/checkout')}>Continue to checkout</Button>
-              <p>Shipping is $6 per seller, or free when you spend over $50 with that seller.</p>
+              <div><span>{t.tax}</span><span className="muted">{t.taxLater}</span></div>
+              <div className="summary-total"><strong>{t.totalBeforeTax}</strong><strong>{money(subtotal + shippingTotal(shipping))}</strong></div>
+              <Button appearance="primary" icon={<ArrowRightRegular />} iconPosition="after" onClick={() => navigate('/checkout')}>{t.cart.checkout}</Button>
+              <p>{t.cart.shippingRule(wholeMoney(PER_SELLER), wholeMoney(FREE_OVER))}</p>
             </Card>
           </div>
-          <Link to="/" className="back-link">← Continue shopping</Link>
+          <Link to="/" className="back-link">{t.cart.keepShopping}</Link>
         </>
       )}
     </main>

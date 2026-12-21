@@ -12,6 +12,8 @@ import {
 import { ApiError } from '../api/client';
 import { api } from '../api/index';
 import type { CreateSellerInput, Product, SellerDashboardData, SellerCountry, SellerOrder, SellerPaymentStatus, SellerProductInput } from '../api/types';
+import { useI18n } from '../i18n';
+import { deliveryCountries } from '../regions';
 
 type DashboardView = 'overview' | 'listings' | 'orders';
 
@@ -26,10 +28,12 @@ const emptyProduct: SellerProductInput = {
 };
 
 function slugify(value: string): string {
-  return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  // Keep accented letters as their plain form: « thé » becomes the, not th.
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
 export function SellerDashboardPage() {
+  const { language, t, money, errorText } = useI18n();
   const [dashboard, setDashboard] = useState<SellerDashboardData>();
   const [products, setProducts] = useState<Product[]>([]);
   const [paymentStatus, setPaymentStatus] = useState<SellerPaymentStatus>();
@@ -75,20 +79,20 @@ export function SellerDashboardPage() {
         setError('');
         return;
       }
-      setError(reason instanceof Error ? reason.message : 'Your seller workspace could not be loaded.');
+      setError(errorText(reason, t.seller.loadFailed));
     });
     if (new URLSearchParams(window.location.search).get('payments') === 'refresh') {
       window.history.replaceState(null, '', window.location.pathname);
       void api.createSellerPaymentOnboarding()
         .then((onboarding) => window.location.assign(onboarding.url))
-        .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Stripe onboarding could not be restarted.'));
+        .catch((reason: unknown) => setError(errorText(reason, t.seller.stripeRestartFailed)));
     }
   }, []);
 
   const createSellerProfile = async (event: FormEvent) => {
     event.preventDefault();
     if (sellerForm.storefrontSlug.length < 2) {
-      setError('Storefront URL must contain at least 2 letters or numbers.');
+      setError(t.seller.storeUrlShort);
       return;
     }
     setProfileSaving(true);
@@ -97,9 +101,9 @@ export function SellerDashboardPage() {
       await api.createSeller(sellerForm);
       setProfileMissing(false);
       await loadDashboard();
-      setNotice('Your seller profile is ready. Add your first product to get started.');
+      setNotice(t.seller.profileReady);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Your seller profile could not be created.');
+      setError(errorText(reason, t.seller.profileFailed));
     } finally {
       setProfileSaving(false);
     }
@@ -108,14 +112,14 @@ export function SellerDashboardPage() {
   const connectSellerPayments = async () => {
     setError('');
     if (!paymentStatus?.connected && !country) {
-      setError('Choose the country where your business is based.');
+      setError(t.seller.countryMissing);
       return;
     }
     try {
       const onboarding = await api.createSellerPaymentOnboarding(country || undefined);
       window.location.assign(onboarding.url);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Stripe onboarding could not be started.');
+      setError(errorText(reason, t.seller.stripeFailed));
     }
   };
 
@@ -154,7 +158,7 @@ export function SellerDashboardPage() {
   const submitProduct = async (event: FormEvent) => {
     event.preventDefault();
     if (form.slug.length < 2) {
-      setError('URL slug must contain at least 2 letters or numbers.');
+      setError(t.seller.slugShort);
       return;
     }
     setSaving(true);
@@ -166,26 +170,26 @@ export function SellerDashboardPage() {
       setProducts((current) => editingId
         ? current.map((product) => product.id === editingId ? saved : product)
         : [saved, ...current]);
-      setNotice(editingId ? `${saved.name} was updated.` : `${saved.name} was added to your catalogue.`);
+      setNotice(editingId ? t.seller.updated(saved.name) : t.seller.added(saved.name));
       closeEditor();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The product could not be saved.');
+      setError(errorText(reason, t.seller.saveFailed));
     } finally {
       setSaving(false);
     }
   };
 
   const removeProduct = async (product: Product) => {
-    if (!window.confirm(`Delete ${product.name} from your product listings? This cannot be undone.`)) return;
+    if (!window.confirm(t.seller.confirmDelete(product.name))) return;
     setDeletingId(product.id);
     setError('');
     try {
       await api.deleteSellerProduct(product.id);
       setProducts((current) => current.filter((item) => item.id !== product.id));
-      setNotice(`${product.name} was deleted from your listings.`);
+      setNotice(t.seller.deleted(product.name));
       if (editingId === product.id) closeEditor();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The product could not be deleted.');
+      setError(errorText(reason, t.seller.deleteFailed));
     } finally {
       setDeletingId(null);
     }
@@ -199,7 +203,7 @@ export function SellerDashboardPage() {
     try {
       setNotice(await action());
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The order could not be updated.');
+      setError(errorText(reason, t.seller.orderFailed));
     }
     // Reload either way: a refund that stopped partway shows as pending.
     await loadDashboard().catch(() => undefined);
@@ -210,43 +214,43 @@ export function SellerDashboardPage() {
 
   const refundOrder = (order: SellerOrder) => updateRefund(
     order,
-    `Refund ${order.buyer} for ${order.product}?\n\nThey get back everything they paid for this order, including shipping and tax. The payout to ${order.seller} is taken back from their Stripe balance. This cannot be undone.`,
+    t.seller.confirmRefund(order.buyer, order.product, order.seller),
     async () => {
       const refunded = await api.refundSellerOrder(order.id);
-      return `${order.buyer} was refunded $${(refunded.refundedTotal ?? 0).toFixed(2)}. It can take 5 to 10 business days to reach them.`;
+      return t.seller.refundDone(order.buyer, money(refunded.refundedTotal ?? 0));
     },
   );
 
   const requestRefund = (order: SellerOrder) => updateRefund(
     order,
-    `Ask the marketplace to refund ${order.buyer} for ${order.product}?\n\nIf it is approved, they get back everything they paid for this order, including shipping and tax, and your payout for it is taken back from your Stripe balance.`,
+    t.seller.confirmRequest(order.buyer, order.product),
     async () => {
       await api.refundSellerOrder(order.id);
-      return 'Your refund request was sent. Nothing is refunded until the marketplace approves it.';
+      return t.seller.requestDone;
     },
   );
 
   const cancelRequest = (order: SellerOrder) => updateRefund(
     order,
-    isAdmin ? `Decline the request from ${order.seller} to refund ${order.buyer}?` : `Withdraw your request to refund ${order.buyer}?`,
+    isAdmin ? t.seller.confirmDecline(order.seller, order.buyer) : t.seller.confirmWithdraw(order.buyer),
     async () => {
       await api.cancelRefundRequest(order.id);
-      return isAdmin ? 'The refund request was declined. No money moved.' : 'Your refund request was withdrawn.';
+      return isAdmin ? t.seller.declineDone : t.seller.withdrawDone;
     },
   );
 
   const settleRefund = (order: SellerOrder) => updateRefund(
     order,
-    `Have you already paid ${order.buyer} back $${(order.refundedTotal ?? 0).toFixed(2)} another way?\n\nThis only records it. It does not send any money.`,
+    t.seller.confirmRepaid(order.buyer, money(order.refundedTotal ?? 0)),
     async () => {
       await api.settleRejectedRefund(order.id);
-      return `${order.buyer}’s order is marked as refunded.`;
+      return t.seller.repaidDone(order.buyer);
     },
   );
 
   const refundActions = (order: SellerOrder) => {
-    const action = (label: string, name: string, run: (order: SellerOrder) => Promise<void>) => (
-      <Button appearance="secondary" size="small" aria-label={`${name} ${order.id}`} disabled={refundingId !== null} onClick={() => void run(order)}>{label}</Button>
+    const action = (label: string, describe: (id: string) => string, run: (order: SellerOrder) => Promise<void>) => (
+      <Button appearance="secondary" size="small" aria-label={describe(order.id)} disabled={refundingId !== null} onClick={() => void run(order)}>{label}</Button>
     );
     switch (order.status) {
       case 'Refunded':
@@ -254,69 +258,70 @@ export function SellerDashboardPage() {
         return null;
       case 'Refund requested':
         return isAdmin
-          ? <>{action('Approve', 'Approve refund for order', refundOrder)}{action('Decline', 'Decline refund for order', cancelRequest)}</>
-          : action('Withdraw', 'Withdraw refund request for order', cancelRequest);
+          ? <>{action(t.seller.approve, t.seller.approveOrder, refundOrder)}{action(t.seller.decline, t.seller.declineOrder, cancelRequest)}</>
+          : action(t.seller.withdraw, t.seller.withdrawOrder, cancelRequest);
       case 'Refund pending':
-        return isAdmin ? action('Finish refund', 'Finish refund for order', refundOrder) : null;
+        return isAdmin ? action(t.seller.finishRefund, t.seller.finishRefundOrder, refundOrder) : null;
       case 'Refund rejected':
-        return isAdmin ? action('Mark as repaid', 'Mark as repaid order', settleRefund) : null;
+        return isAdmin ? action(t.seller.markRepaid, t.seller.markRepaidOrder, settleRefund) : null;
       default:
-        return isAdmin ? action('Refund', 'Refund order', refundOrder) : action('Request refund', 'Request refund for order', requestRefund);
+        return isAdmin ? action(t.seller.refund, t.seller.refundOrder, refundOrder) : action(t.seller.requestRefund, t.seller.requestRefundOrder, requestRefund);
     }
   };
+  const storefront = isAdmin ? t.seller.allSellers : dashboard?.storefront ?? '';
   const refundRequests = isAdmin ? dashboard?.orders.filter((order) => order.status === 'Refund requested').length ?? 0 : 0;
 
   if (!dashboard) {
     if (!user) {
-      return <main className="seller-onboarding-shell"><section className="seller-onboarding"><span className="eyebrow">Seller workspace</span><h1>Make room for your work.</h1><p>Sign in to create your storefront and manage products, inventory, and orders.</p><Button appearance="primary" onClick={() => window.location.assign('/login')}>Sign in</Button><Button appearance="secondary" onClick={() => window.location.assign('/create-account')}>Create account</Button></section></main>;
+      return <main className="seller-onboarding-shell"><section className="seller-onboarding"><span className="eyebrow">{t.seller.workspace}</span><h1>{t.seller.welcomeTitle}</h1><p>{t.seller.welcomeText}</p><Button appearance="primary" onClick={() => window.location.assign('/login')}>{t.signIn}</Button><Button appearance="secondary" onClick={() => window.location.assign('/create-account')}>{t.createAccount}</Button></section></main>;
     }
     if (profileMissing) {
       return <main className="seller-onboarding-shell"><section className="seller-onboarding">
-        <span className="eyebrow">Set up your studio</span><h1>Create your seller profile</h1><p>Give shoppers a clear name and a short introduction before you add your first product.</p>
+        <span className="eyebrow">{t.seller.setupEyebrow}</span><h1>{t.seller.setupTitle}</h1><p>{t.seller.setupText}</p>
         <form className="seller-profile-form" onSubmit={createSellerProfile}>
-          <label>Store name<input required maxLength={100} value={sellerForm.displayName} onChange={(event) => { const displayName = event.target.value; setSellerForm((current) => ({ ...current, displayName, storefrontSlug: storefrontSlugTouched ? current.storefrontSlug : slugify(displayName) })); }} /></label>
-          <label>Storefront URL<input required minLength={2} maxLength={80} value={sellerForm.storefrontSlug} aria-describedby="storefront-url-help" onChange={(event) => { setStorefrontSlugTouched(true); setSellerForm({ ...sellerForm, storefrontSlug: slugify(event.target.value) }); }} /><small id="storefront-url-help" className="seller-field-help">Use 2-80 lowercase letters, numbers, or single hyphens.</small></label>
-          <label>About your studio<textarea maxLength={2000} rows={4} value={sellerForm.bio} onChange={(event) => setSellerForm({ ...sellerForm, bio: event.target.value })} /></label>
+          <label>{t.seller.storeName}<input required maxLength={100} value={sellerForm.displayName} onChange={(event) => { const displayName = event.target.value; setSellerForm((current) => ({ ...current, displayName, storefrontSlug: storefrontSlugTouched ? current.storefrontSlug : slugify(displayName) })); }} /></label>
+          <label>{t.seller.storeUrl}<input required minLength={2} maxLength={80} value={sellerForm.storefrontSlug} aria-describedby="storefront-url-help" onChange={(event) => { setStorefrontSlugTouched(true); setSellerForm({ ...sellerForm, storefrontSlug: slugify(event.target.value) }); }} /><small id="storefront-url-help" className="seller-field-help">{t.seller.slugHelp}</small></label>
+          <label>{t.seller.about}<textarea maxLength={2000} rows={4} value={sellerForm.bio} onChange={(event) => setSellerForm({ ...sellerForm, bio: event.target.value })} /></label>
           {error && <p role="alert" className="form-error">{error}</p>}
-          <Button appearance="primary" type="submit" disabled={profileSaving}>{profileSaving ? 'Creating profile…' : 'Create seller profile'}</Button>
+          <Button appearance="primary" type="submit" disabled={profileSaving}>{profileSaving ? t.seller.creatingProfile : t.seller.createProfile}</Button>
         </form>
       </section></main>;
     }
-    return <main className="page-shell"><p role={error ? 'alert' : undefined}>{error || 'Loading your studio…'}</p></main>;
+    return <main className="page-shell"><p role={error ? 'alert' : undefined}>{error || t.seller.loading}</p></main>;
   }
 
   return (
     <div className="dashboard-layout">
-      <aside className="seller-sidebar" aria-label="Seller workspace">
-        <span className="eyebrow">Your studio</span>
-        <Button appearance="subtle" icon={<StoreMicrosoftRegular />} className={view === 'overview' ? 'sidebar-selected' : ''} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => setView('overview')}>Overview</Button>
-        <Button appearance="subtle" icon={<BoxRegular />} className={view === 'listings' ? 'sidebar-selected' : ''} aria-current={view === 'listings' ? 'page' : undefined} onClick={() => setView('listings')}>Listings</Button>
-        <Button appearance="subtle" icon={<ArrowUpRightRegular />} className={view === 'orders' ? 'sidebar-selected' : ''} aria-current={view === 'orders' ? 'page' : undefined} onClick={() => setView('orders')}>Customer orders</Button>
-        <span className="eyebrow sidebar-subhead">Account</span>
-        <Button appearance="subtle" icon={<StoreMicrosoftRegular />} className="sidebar-storefront" onClick={() => window.location.assign('/')}>Storefront</Button>
-        <div className="seller-sidebar-note"><span className="maker-avatar">{isAdmin ? 'AD' : dashboard.storefront.slice(0, 2).toUpperCase()}</span><span>{dashboard.storefront}<small>{isAdmin ? 'Admin account' : 'Maker account'}</small></span></div>
+      <aside className="seller-sidebar" aria-label={t.seller.workspace}>
+        <span className="eyebrow">{t.seller.studio}</span>
+        <Button appearance="subtle" icon={<StoreMicrosoftRegular />} className={view === 'overview' ? 'sidebar-selected' : ''} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => setView('overview')}>{t.seller.overview}</Button>
+        <Button appearance="subtle" icon={<BoxRegular />} className={view === 'listings' ? 'sidebar-selected' : ''} aria-current={view === 'listings' ? 'page' : undefined} onClick={() => setView('listings')}>{t.seller.listings}</Button>
+        <Button appearance="subtle" icon={<ArrowUpRightRegular />} className={view === 'orders' ? 'sidebar-selected' : ''} aria-current={view === 'orders' ? 'page' : undefined} onClick={() => setView('orders')}>{t.seller.customerOrders}</Button>
+        <span className="eyebrow sidebar-subhead">{t.seller.account}</span>
+        <Button appearance="subtle" icon={<StoreMicrosoftRegular />} className="sidebar-storefront" onClick={() => window.location.assign('/')}>{t.seller.storefront}</Button>
+        <div className="seller-sidebar-note"><span className="maker-avatar">{isAdmin ? 'AD' : dashboard.storefront.slice(0, 2).toUpperCase()}</span><span>{storefront}<small>{isAdmin ? t.seller.adminAccount : t.seller.makerAccount}</small></span></div>
       </aside>
       <main className="dashboard-main">
         <div className="section-heading page-title">
           <div>
-            <span className="eyebrow">Seller workspace</span>
-            <h1>{view === 'listings' ? 'Product listings' : view === 'orders' ? 'Customer orders' : dashboard.storefront}</h1>
+            <span className="eyebrow">{t.seller.workspace}</span>
+            <h1>{view === 'listings' ? t.seller.productListings : view === 'orders' ? t.seller.customerOrders : storefront}</h1>
           </div>
-          {view === 'listings' && !isAdmin && <Button appearance="primary" icon={<AddRegular />} onClick={openCreate}>Add product</Button>}
-          {view !== 'listings' && <Button appearance="primary" icon={<BoxRegular />} onClick={() => setView('listings')}>Manage product listings</Button>}
+          {view === 'listings' && !isAdmin && <Button appearance="primary" icon={<AddRegular />} onClick={openCreate}>{t.seller.addProduct}</Button>}
+          {view !== 'listings' && <Button appearance="primary" icon={<BoxRegular />} onClick={() => setView('listings')}>{t.seller.manageListings}</Button>}
         </div>
 
         {error && <p role="alert" className="form-error">{error}</p>}
         {notice && <p role="status" className="seller-success">{notice}</p>}
-        {!isAdmin && paymentStatus && (!paymentStatus.ready || paymentStatus.onboardingComplete === false) && <div className="seller-payment-banner"><div><strong>Stripe onboarding: {paymentStatus.connected ? paymentStatus.status : 'not started'}</strong><p>{paymentStatus.requirementsStatus ? `Requirements: ${paymentStatus.requirementsStatus.replaceAll('_', ' ')}.` : 'Complete onboarding to receive payments.'}</p></div>{!paymentStatus.connected && <label className="seller-country">Business country<select value={country} onChange={(event) => setCountry(event.target.value as SellerCountry | '')}><option value="" disabled>Choose country</option><option value="CA">Canada</option><option value="US">United States</option></select><small className="seller-field-help">This can’t be changed later.</small></label>}<Button appearance="primary" onClick={() => void connectSellerPayments()}>{paymentStatus.connected ? 'Continue Stripe setup' : 'Onboard to collect payments'}</Button></div>}
-        {!isAdmin && paymentStatus?.ready && paymentStatus.onboardingComplete !== false && <p role="status" className="seller-payment-ready">Stripe onboarding complete. Payments are ready.</p>}
+        {!isAdmin && paymentStatus && (!paymentStatus.ready || paymentStatus.onboardingComplete === false) && <div className="seller-payment-banner"><div><strong>{t.seller.onboarding(t.seller.paymentStatus[paymentStatus.connected ? paymentStatus.status : 'not_started'] ?? paymentStatus.status)}</strong><p>{paymentStatus.requirementsStatus ? t.seller.requirements(t.seller.requirementStatus[paymentStatus.requirementsStatus] ?? paymentStatus.requirementsStatus.replaceAll('_', ' ')) : t.seller.finishOnboarding}</p></div>{!paymentStatus.connected && <label className="seller-country">{t.seller.businessCountry}<select value={country} onChange={(event) => setCountry(event.target.value as SellerCountry | '')}><option value="" disabled>{t.seller.chooseCountry}</option>{Object.entries(deliveryCountries).map(([code, { name }]) => <option key={code} value={code}>{name[language]}</option>)}</select><small className="seller-field-help">{t.seller.countryFixed}</small></label>}<Button appearance="primary" onClick={() => void connectSellerPayments()}>{paymentStatus.connected ? t.seller.continueStripe : t.seller.startStripe}</Button></div>}
+        {!isAdmin && paymentStatus?.ready && paymentStatus.onboardingComplete !== false && <p role="status" className="seller-payment-ready">{t.seller.paymentsReady}</p>}
 
-        {refundRequests > 0 && <div className="seller-payment-banner"><strong>{refundRequests === 1 ? '1 refund request is' : `${refundRequests} refund requests are`} waiting for your approval.</strong>{view !== 'orders' && <Button appearance="primary" onClick={() => setView('orders')}>Review</Button>}</div>}
+        {refundRequests > 0 && <div className="seller-payment-banner"><strong>{t.seller.waiting(refundRequests)}</strong>{view !== 'orders' && <Button appearance="primary" onClick={() => setView('orders')}>{t.seller.review}</Button>}</div>}
 
         <div className="metric-grid">
-          <div className="metric-card"><Text className="muted">Live products</Text><strong>{products.length}</strong></div>
-          <div className="metric-card"><Text className="muted">Available units</Text><strong>{products.reduce((total, product) => total + product.inventory, 0)}</strong></div>
-          <div className="metric-card"><Text className="muted">Open orders</Text><strong>{dashboard.openOrders}</strong></div>
+          <div className="metric-card"><Text className="muted">{t.seller.liveProducts}</Text><strong>{products.length}</strong></div>
+          <div className="metric-card"><Text className="muted">{t.seller.units}</Text><strong>{products.reduce((total, product) => total + product.inventory, 0)}</strong></div>
+          <div className="metric-card"><Text className="muted">{t.seller.openOrders}</Text><strong>{dashboard.openOrders}</strong></div>
         </div>
 
         {view === 'listings' && (
@@ -324,38 +329,38 @@ export function SellerDashboardPage() {
             {editorOpen && (
               <form className="seller-product-editor" onSubmit={submitProduct}>
                 <div className="editor-heading">
-                  <div><span className="eyebrow">Catalogue</span><h2>{editingId ? 'Edit product' : 'Add a product'}</h2></div>
-                  <Button appearance="subtle" icon={<DismissRegular />} aria-label="Close product editor" type="button" onClick={closeEditor} />
+                  <div><span className="eyebrow">{t.seller.catalogue}</span><h2>{editingId ? t.seller.editProduct : t.seller.addAProduct}</h2></div>
+                  <Button appearance="subtle" icon={<DismissRegular />} aria-label={t.seller.closeEditor} type="button" onClick={closeEditor} />
                 </div>
                 <div className="seller-form-grid">
-                  <label>Product name<input required maxLength={200} value={form.name} onChange={(event) => { const name = event.target.value; setForm((current) => ({ ...current, name, slug: productSlugTouched ? current.slug : slugify(name) })); }} /></label>
-                  <label>URL slug<input required minLength={2} maxLength={80} value={form.slug} aria-describedby="product-slug-help" onChange={(event) => { setProductSlugTouched(true); setForm({ ...form, slug: slugify(event.target.value) }); }} /><small id="product-slug-help" className="seller-field-help">Use 2-80 lowercase letters, numbers, or single hyphens.</small></label>
-                  <label>Category<input required maxLength={100} value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label>
-                  <label>Price ($)<input required type="number" min="0" max="1000000" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: Number(event.target.value) })} /></label>
-                  <label>Inventory<input required type="number" min="0" max="1000000" step="1" value={form.inventory} onChange={(event) => setForm({ ...form, inventory: Number(event.target.value) })} /></label>
-                  <label className="seller-form-wide">Image URL<input type="url" maxLength={2048} placeholder="https://…" value={form.imageUrl} onChange={(event) => setForm({ ...form, imageUrl: event.target.value })} /></label>
-                  <label className="seller-form-wide">Description<textarea maxLength={5000} rows={4} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+                  <label>{t.seller.productName}<input required maxLength={200} value={form.name} onChange={(event) => { const name = event.target.value; setForm((current) => ({ ...current, name, slug: productSlugTouched ? current.slug : slugify(name) })); }} /></label>
+                  <label>{t.seller.slug}<input required minLength={2} maxLength={80} value={form.slug} aria-describedby="product-slug-help" onChange={(event) => { setProductSlugTouched(true); setForm({ ...form, slug: slugify(event.target.value) }); }} /><small id="product-slug-help" className="seller-field-help">{t.seller.slugHelp}</small></label>
+                  <label>{t.seller.category}<input required maxLength={100} value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label>
+                  <label>{t.seller.priceField}<input required type="number" min="0" max="1000000" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: Number(event.target.value) })} /></label>
+                  <label>{t.seller.inventory}<input required type="number" min="0" max="1000000" step="1" value={form.inventory} onChange={(event) => setForm({ ...form, inventory: Number(event.target.value) })} /></label>
+                  <label className="seller-form-wide">{t.seller.imageUrl}<input type="url" maxLength={2048} placeholder="https://…" value={form.imageUrl} onChange={(event) => setForm({ ...form, imageUrl: event.target.value })} /></label>
+                  <label className="seller-form-wide">{t.seller.description}<textarea maxLength={5000} rows={4} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
                 </div>
-                <div className="editor-actions"><Button appearance="secondary" type="button" onClick={closeEditor}>Cancel</Button><Button appearance="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Add product'}</Button></div>
+                <div className="editor-actions"><Button appearance="secondary" type="button" onClick={closeEditor}>{t.cancel}</Button><Button appearance="primary" type="submit" disabled={saving}>{saving ? t.seller.saving : editingId ? t.seller.save : t.seller.addProduct}</Button></div>
               </form>
             )}
 
             <div className="section-heading dashboard-orders-heading">
-              <div><span className="eyebrow">From your storefront</span><h2 id="listings-heading">Your listings</h2><p className="seller-listings-hint">Use Edit details to update product information, price, inventory, or image.</p></div>
-              <Text className="muted">{products.length} products</Text>
+              <div><span className="eyebrow">{t.seller.fromStorefront}</span><h2 id="listings-heading">{t.seller.yourListings}</h2><p className="seller-listings-hint">{t.seller.listingsHint}</p></div>
+              <Text className="muted">{t.seller.productCount(products.length)}</Text>
             </div>
             <div className="table-scroll"><table role="table" className="data-table seller-products-table">
-              <thead role="rowgroup"><tr role="row"><th role="columnheader">Product</th><th role="columnheader">Category</th><th role="columnheader">Price</th><th role="columnheader">Inventory</th><th role="columnheader">Status</th><th role="columnheader"><span className="sr-only">Actions</span></th></tr></thead>
+              <thead role="rowgroup"><tr role="row"><th role="columnheader">{t.seller.product}</th><th role="columnheader">{t.seller.category}</th><th role="columnheader">{t.seller.price}</th><th role="columnheader">{t.seller.inventory}</th><th role="columnheader">{t.purchases.status}</th><th role="columnheader"><span className="sr-only">{t.seller.actions}</span></th></tr></thead>
               <tbody role="rowgroup">
                 {products.map((product) => <tr role="row" key={product.id}>
-                  <td role="cell"><button type="button" className="seller-product-cell seller-product-cell-button" onClick={() => openEdit(product)} aria-label={`Edit details for ${product.name}`}>{product.image ? <img src={product.image} alt="" /> : <span className="seller-product-placeholder" aria-hidden="true">{product.name.slice(0, 2).toUpperCase()}</span>}<div><strong>{product.name}</strong><small>/{product.slug}</small></div></button></td>
-                  <td role="cell" data-label="Category">{product.category}</td>
-                  <td role="cell" data-label="Price">${product.price.toFixed(2)}</td>
-                  <td role="cell" data-label="Inventory">{product.inventory}</td>
-                  <td role="cell" data-label="Status"><Badge appearance="tint" color={product.inventory > 0 ? 'success' : 'warning'}>{product.inventory > 0 ? 'Live' : 'Out of stock'}</Badge></td>
-                  <td role="cell"><div className="seller-product-actions"><Button appearance="secondary" size="small" icon={<EditRegular />} aria-label={`Edit details for ${product.name}`} onClick={() => openEdit(product)}>Edit details</Button><Button appearance="subtle" size="small" icon={<DeleteRegular />} className="seller-remove-product" aria-label={`Delete ${product.name}`} disabled={deletingId === product.id} onClick={() => void removeProduct(product)}>{deletingId === product.id ? 'Deleting…' : 'Delete'}</Button></div></td>
+                  <td role="cell"><button type="button" className="seller-product-cell seller-product-cell-button" onClick={() => openEdit(product)} aria-label={t.seller.editDetailsFor(product.name)}>{product.image ? <img src={product.image} alt="" /> : <span className="seller-product-placeholder" aria-hidden="true">{product.name.slice(0, 2).toUpperCase()}</span>}<div><strong>{product.name}</strong><small>/{product.slug}</small></div></button></td>
+                  <td role="cell" data-label={t.seller.category}>{product.category}</td>
+                  <td role="cell" data-label={t.seller.price}>{money(product.price)}</td>
+                  <td role="cell" data-label={t.seller.inventory}>{product.inventory}</td>
+                  <td role="cell" data-label={t.purchases.status}><Badge appearance="tint" color={product.inventory > 0 ? 'success' : 'warning'}>{product.inventory > 0 ? t.seller.live : t.outOfStock}</Badge></td>
+                  <td role="cell"><div className="seller-product-actions"><Button appearance="secondary" size="small" icon={<EditRegular />} aria-label={t.seller.editDetailsFor(product.name)} onClick={() => openEdit(product)}>{t.seller.editDetails}</Button><Button appearance="subtle" size="small" icon={<DeleteRegular />} className="seller-remove-product" aria-label={t.seller.deleteItem(product.name)} disabled={deletingId === product.id} onClick={() => void removeProduct(product)}>{deletingId === product.id ? t.seller.deleting : t.seller.delete}</Button></div></td>
                 </tr>)}
-                {products.length === 0 && <tr role="row"><td role="cell" colSpan={6} className="no-orders">No products yet. Add your first listing to start selling.</td></tr>}
+                {products.length === 0 && <tr role="row"><td role="cell" colSpan={6} className="no-orders">{t.seller.noProducts}</td></tr>}
               </tbody>
             </table></div>
           </section>
@@ -363,19 +368,19 @@ export function SellerDashboardPage() {
 
         {view === 'overview' && (
           <div className="dashboard-bottom seller-overview-callout">
-            <div><span className="eyebrow">Seller workspace</span><h2>Keep your shop in the loop.</h2><p>Add new work, adjust inventory, and keep product details current from one place.</p></div>
-            {!isAdmin && <Button appearance="primary" icon={<AddRegular />} onClick={() => { setView('listings'); openCreate(); }}>Add product</Button>}
+            <div><span className="eyebrow">{t.seller.workspace}</span><h2>{t.seller.calloutTitle}</h2><p>{t.seller.calloutText}</p></div>
+            {!isAdmin && <Button appearance="primary" icon={<AddRegular />} onClick={() => { setView('listings'); openCreate(); }}>{t.seller.addProduct}</Button>}
           </div>
         )}
 
         {view === 'orders' && (
           <section>
-            <div className="section-heading dashboard-orders-heading"><div><span className="eyebrow">From your storefront</span><h2>Recent orders</h2></div></div>
+            <div className="section-heading dashboard-orders-heading"><div><span className="eyebrow">{t.seller.fromStorefront}</span><h2>{t.seller.recentOrders}</h2></div></div>
             <div className="table-scroll"><table role="table" className="data-table">
-              <thead role="rowgroup"><tr role="row"><th role="columnheader">Order</th><th role="columnheader">Buyer</th><th role="columnheader">Product</th><th role="columnheader">Status</th><th role="columnheader"><span className="sr-only">Actions</span></th></tr></thead>
+              <thead role="rowgroup"><tr role="row"><th role="columnheader">{t.purchases.order}</th><th role="columnheader">{t.seller.buyer}</th><th role="columnheader">{t.seller.product}</th><th role="columnheader">{t.purchases.status}</th><th role="columnheader"><span className="sr-only">{t.seller.actions}</span></th></tr></thead>
               <tbody role="rowgroup">
-                {dashboard.orders.map((order) => <tr role="row" key={order.id}><td role="cell" data-label="Order">#{order.id}</td><td role="cell" data-label="Buyer">{order.buyer}</td><td role="cell" data-label="Product">{order.product}{isAdmin && <small className="order-refund-note">Sold by {order.seller} · ${order.total.toFixed(2)} before shipping and tax</small>}</td><td role="cell" data-label="Status"><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{order.status}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} to buyer</small>}{order.status === 'Refund requested' && !isAdmin && <small className="order-refund-note">Waiting for the marketplace to approve it.</small>}{order.status === 'Refund rejected' && <small className="order-refund-note">The buyer’s bank rejected ${(order.refundedTotal ?? 0).toFixed(2)}. {isAdmin ? 'It is back in your Stripe balance: repay them another way.' : 'The marketplace needs to repay them another way.'}</small>}</td><td role="cell"><div className="seller-product-actions">{refundActions(order)}</div></td></tr>)}
-                {dashboard.orders.length === 0 && <tr role="row"><td role="cell" colSpan={5} className="no-orders">No orders have been placed with this storefront yet.</td></tr>}
+                {dashboard.orders.map((order) => <tr role="row" key={order.id}><td role="cell" data-label={t.purchases.order}>#{order.id}</td><td role="cell" data-label={t.seller.buyer}>{order.buyer}</td><td role="cell" data-label={t.seller.product}>{order.product}{isAdmin && <small className="order-refund-note">{t.seller.soldBy(order.seller, money(order.total))}</small>}</td><td role="cell" data-label={t.purchases.status}><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{t.status[order.status]}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">{t.seller.toBuyer(money(order.refundedTotal))}</small>}{order.status === 'Refund requested' && !isAdmin && <small className="order-refund-note">{t.seller.waitingForApproval}</small>}{order.status === 'Refund rejected' && <small className="order-refund-note">{t.seller.bankRejected(money(order.refundedTotal ?? 0))} {isAdmin ? t.seller.bankRejectedAdmin : t.seller.bankRejectedSeller}</small>}</td><td role="cell"><div className="seller-product-actions">{refundActions(order)}</div></td></tr>)}
+                {dashboard.orders.length === 0 && <tr role="row"><td role="cell" colSpan={5} className="no-orders">{t.seller.noOrders}</td></tr>}
               </tbody>
             </table></div>
           </section>

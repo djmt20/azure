@@ -9,7 +9,6 @@ export interface Product {
   sellerId: string;
   seller: string;
   price: number;
-  status: string;
   image: string;
   imageAlt: string;
   category: string;
@@ -51,6 +50,7 @@ export type OrderLabel = 'Preparing' | 'Shipped' | 'Delivered' | 'Cancelled' | '
 
 export interface ShopperOrder {
   id: string;
+  /** When it was placed, as an ISO timestamp. */
   date: string;
   items: string;
   total: number;
