@@ -236,6 +236,17 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .order-tabs { margin: 0 0 20px; }
 .orders-table td { padding-top: 17px; padding-bottom: 17px; }
 .order-refund-note { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+/* Waits a moment before appearing, so that quick pages do not flash. */
+.page-loading { display: grid; justify-items: center; gap: 14px; padding: 72px 16px; color: var(--muted); text-align: center; animation: page-loading-appear .2s .2s both; }
+.page-loading p { margin: 0; }
+/* The second one covers the time before the site's code has arrived. */
+.page-spinner, #root:empty::before { box-sizing: border-box; width: 40px; height: 40px; border: 4px solid var(--brand-tint); border-top-color: var(--brand); border-radius: 50%; animation: page-spin .9s linear infinite; }
+/* As big as the button's icons. */
+.page-spinner.button-spinner { display: block; width: 18px; height: 18px; border-width: 2px; }
+#root:empty::before { content: ""; position: fixed; top: calc(50% - 20px); left: calc(50% - 20px); }
+@keyframes page-spin { to { transform: rotate(360deg); } }
+@keyframes page-pulse { 50% { opacity: .4; } }
+@keyframes page-loading-appear { from { opacity: 0; } }
 .no-orders { padding: 38px !important; text-align: center; color: var(--muted); }
 .auth-page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; padding: 25px 24px; }
 .auth-panel { width: min(1040px, 100%); min-height: 620px; display: grid; grid-template-columns: .8fr 1.2fr; margin: 36px auto 22px; overflow: hidden; border: 1px solid var(--border); border-radius: 16px; background: var(--raised); box-shadow: var(--shadow); }
@@ -404,4 +415,5 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+  :root .page-spinner, #root:empty::before { animation: page-pulse 2s ease-in-out infinite !important; }
 }
