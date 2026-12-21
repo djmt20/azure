@@ -107,6 +107,7 @@ function mapProduct(
     id: product.id,
     slug: product.slug,
     name: product.name,
+    sellerId: product.sellerId,
     seller: product.sellerName ?? product.sellerId,
     price: product.price,
     status: product.inventory > 0 ? 'Ready to ship' : 'Out of stock',

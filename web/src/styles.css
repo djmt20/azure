@@ -147,6 +147,8 @@ h1, h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -.02em; co
 .checkout-summary-item strong { overflow-wrap: anywhere; }
 .checkout-summary-item small { margin-top: 3px; color: var(--muted); }
 .checkout-totals { margin-top: 14px; }
+.shipping-row { gap: 12px; }
+.shipping-row small { display: block; overflow-wrap: anywhere; font-size: 11px; }
 .checkout-totals > div { display: flex; justify-content: space-between; padding: 6px 0; }
 .checkout-success { min-height: 500px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
 .checkout-success h1 { max-width: 650px; margin: 10px 0; font-size: 44px; }

@@ -6,6 +6,7 @@ export interface Product {
   id: string;
   slug: string;
   name: string;
+  sellerId: string;
   seller: string;
   price: number;
   status: string;

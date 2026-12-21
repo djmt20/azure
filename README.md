@@ -89,13 +89,17 @@ npm run dev --workspace web
 
 Use a Stripe sandbox and set `STRIPE_SECRET_KEY` to a server-side key with the required permissions. Set `PUBLIC_APP_URL` to the frontend origin and `STRIPE_PLATFORM_FEE_RATE` to the platform's share of each product subtotal (the sample defaults to 10%). The platform also pays Stripe processing fees; confirm your fee covers them.
 
-Checkout calculates tax with [Stripe Tax](https://docs.stripe.com/tax/set-up) from the buyer's delivery address. The platform is the liable party (`automatic_tax.liability: self`): it keeps the tax collected and must remit it, while the seller receives products plus shipping minus the platform fee. Before taking payments:
+Checkout calculates tax with [Stripe Tax](https://docs.stripe.com/tax/set-up) from the buyer's delivery address. The platform is the liable party (`automatic_tax.liability: self`): it keeps the tax collected and must remit it, while each seller receives their products minus the platform fee, plus their own shipping. Shipping is $6 per seller, or free when the items from that seller are over $50; change it in both `api/src/services/payouts.ts` and `web/src/shipping.ts`. Before taking payments:
 
 1. In Stripe Dashboard **Tax > Settings**, set the head office address and a preset product tax code. Automatic tax does not work until Stripe Tax is active.
 2. Add a registration for every jurisdiction where the platform must collect. **Stripe collects no tax, and reports no error, where there is no active registration.**
 3. If `STRIPE_SECRET_KEY` is a restricted key, allow it to write Customers as well as Checkout Sessions.
 
-Run the migration after updating. Sellers can create a profile, choose their business country (Canada or the United States, which cannot be changed later), select **Onboard to collect payments**, and add platform-level products once their Stripe account has been created. The storefront lists products from every seller; each checkout can contain products from only one seller and requires that seller's transfer capability to be active.
+Run the migration after updating. Sellers can create a profile, choose their business country (Canada or the United States, which cannot be changed later), select **Onboard to collect payments**, and add platform-level products once their Stripe account has been created. The storefront lists products from every seller; a cart can mix sellers, and checkout requires every seller's transfer capability to be active.
+
+Payments use [separate charges and transfers](https://docs.stripe.com/connect/separate-charges-and-transfers). The buyer pays the platform once; when Stripe confirms the payment, the webhook saves one order per seller and then transfers each seller's share from that charge, in the currency it settled in. If a transfer fails, the order stays saved with `payout_status = 'pending'`, the webhook returns an error, and Stripe's redelivery pays only the sellers still waiting. Check for orders still pending after Stripe stops retrying (about three days in live mode).
+
+Refunds are not automated. Refunding the buyer in Stripe does not take money back from sellers; reverse their transfers as well.
 
 Configure two Stripe webhook destinations and keep their signing secrets separate:
 

@@ -7,6 +7,7 @@ import { NotFoundError, PaymentRequiredError } from '../errors/errorTypes.js';
 import { requireUser } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { validateBody, validateQuery } from '../middleware/validateRequest.js';
+import { SHIPPING_RULE, shippingBySeller, toCents } from '../services/payouts.js';
 import { getServices } from '../services/registry.js';
 import { getPlatformFeeRate, getPublicAppUrl, getStripeClient, stripeOperation, stripeTaxOperation } from '../services/payments.js';
 
@@ -67,21 +68,20 @@ app.http('createCheckoutSession', {
       lines.push({ item, product, seller });
     }
 
-    // A destination charge has exactly one connected account, even when the cart has several items.
-    const seller = lines[0].seller;
-    if (lines.some((line) => line.seller.id !== seller.id)) {
-      throw new PaymentRequiredError('Please purchase items from one seller at a time.');
-    }
-    if (!seller.stripeAccountId) {
-      throw new PaymentRequiredError('This seller has not completed Stripe payment setup.');
-    }
     const stripeClient = getStripeClient();
-    const account = await stripeOperation(() => stripeClient.v2.core.accounts.retrieve(seller.stripeAccountId!, {
-      include: ['configuration.recipient'],
+    const sellers = [...new Map(lines.map(({ seller }) => [seller.id, seller])).values()];
+    // Check every seller before charging the buyer, so that nobody pays for an order we cannot pay out.
+    await Promise.all(sellers.map(async (seller) => {
+      if (!seller.stripeAccountId) {
+        throw new PaymentRequiredError(`${seller.displayName} has not completed Stripe payment setup. Remove their items to continue.`);
+      }
+      const account = await stripeOperation(() => stripeClient.v2.core.accounts.retrieve(seller.stripeAccountId!, {
+        include: ['configuration.recipient'],
+      }));
+      if (account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status !== 'active') {
+        throw new PaymentRequiredError(`${seller.displayName} is not yet ready to receive payments. Remove their items to continue.`);
+      }
     }));
-    if (account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status !== 'active') {
-      throw new PaymentRequiredError('This seller is not yet ready to receive payments.');
-    }
     // Stripe Tax uses the customer's shipping address, so tax follows the delivery address
     // collected here. An address it cannot resolve is rejected before any local records exist.
     const { name, line1, line2, city, region, postalCode, country } = input.shippingAddress;
@@ -120,12 +120,9 @@ app.http('createCheckoutSession', {
       }
     });
 
-    const subtotalCents = lines.reduce(
-      (sum, line) => sum + Math.round(line.product.price * 100) * line.item.quantity,
-      0,
-    );
-    const shippingCents = subtotalCents > 5000 ? 0 : 600;
-    const platformFeeCents = Math.round(subtotalCents * getPlatformFeeRate());
+    const shipping = shippingBySeller(lines.map(({ item, product }) => ({
+      sellerId: product.sellerId, unitPrice: product.price, quantity: item.quantity,
+    })), SHIPPING_RULE);
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = lines.map(({ item, product }) => ({
       quantity: item.quantity,
       price_data: {
@@ -135,16 +132,23 @@ app.http('createCheckoutSession', {
           description: product.description.slice(0, 500),
           metadata: { marketplace_product_id: product.id, marketplace_seller_id: product.sellerId },
         },
-        unit_amount: Math.round(product.price * 100),
+        unit_amount: toCents(product.price),
         tax_behavior: 'exclusive',
       },
     }));
-    if (shippingCents > 0) {
+    for (const seller of sellers) {
+      const shippingCents = shipping.get(seller.id)!;
+      if (shippingCents === 0) continue;
       lineItems.push({
         quantity: 1,
         price_data: {
           currency: 'usd',
-          product_data: { name: 'Shipping', description: 'Standard shipping', tax_code: SHIPPING_TAX_CODE, metadata: {} },
+          product_data: {
+            name: sellers.length > 1 ? `Shipping from ${seller.displayName}` : 'Shipping',
+            description: 'Standard shipping',
+            tax_code: SHIPPING_TAX_CODE,
+            metadata: { marketplace_seller_id: seller.id },
+          },
           unit_amount: shippingCents,
           tax_behavior: 'exclusive',
         },
@@ -152,19 +156,25 @@ app.http('createCheckoutSession', {
     }
 
     const appUrl = getPublicAppUrl();
-    // Transfer an exact amount to the seller. The platform keeps its fee plus the tax, which it must
-    // remit. (application_fee_amount would send the tax to the seller with the rest of the charge.)
+    // Separate charges and transfers: the platform is charged once for the whole cart, then the webhook
+    // pays each seller from that charge. The platform keeps its fee plus the tax, which it must remit.
     const stripeSession = await stripeTaxOperation(() => stripeClient.checkout.sessions.create({
       mode: 'payment',
       customer: customer.id,
       client_reference_id: user.id,
       line_items: lineItems,
-      metadata: { marketplace_checkout_session_id: localSessionId, charge_pattern: 'destination' },
+      metadata: {
+        marketplace_checkout_session_id: localSessionId,
+        charge_pattern: 'separate',
+        // Fixed now so that payouts match this order even if the settings change before it is paid.
+        shipping_per_seller_cents: String(SHIPPING_RULE.perSellerCents),
+        shipping_free_over_cents: String(SHIPPING_RULE.freeOverCents),
+        platform_fee_rate: String(getPlatformFeeRate()),
+      },
       payment_intent_data: {
-        transfer_data: {
-          destination: seller.stripeAccountId!,
-          amount: subtotalCents + shippingCents - platformFeeCents,
-        },
+        transfer_group: localSessionId,
+        // Settle immediately: the default (automatic_async) leaves out the exchange rate payouts need.
+        capture_method: 'automatic',
         metadata: { marketplace_checkout_session_id: localSessionId },
       },
       billing_address_collection: 'auto',
