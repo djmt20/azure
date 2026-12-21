@@ -81,7 +81,7 @@ export interface Order {
   userId: string;
   sellerId: string;
   status: OrderStatus;
-  paymentStatus: 'pending' | 'paid' | 'failed' | 'refunding' | 'refunded';
+  paymentStatus: 'pending' | 'paid' | 'failed' | 'refunding' | 'refunded' | 'refund_failed';
   shippingAddress: ShippingAddress;
   total: number;
   checkoutSessionId?: string;

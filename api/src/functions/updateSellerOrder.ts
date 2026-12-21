@@ -22,7 +22,7 @@ app.http('updateSellerOrder', {
     const order = await database.findById<Order>('orders', id);
     if (!order) throw new NotFoundError('Order', id);
     if (order.sellerId !== seller?.id && user.role !== 'admin') throw new ForbiddenError();
-    if (order.paymentStatus === 'refunding' || order.paymentStatus === 'refunded') {
+    if (['refunding', 'refunded', 'refund_failed'].includes(order.paymentStatus)) {
       throw new ConflictError('This order has been refunded, so its status can no longer change');
     }
     const updated = await database.update<Order>('orders', id, {

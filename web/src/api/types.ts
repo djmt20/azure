@@ -47,7 +47,7 @@ export interface MarketplaceUser {
   sellerId?: string;
 }
 
-export type OrderLabel = 'Preparing' | 'Shipped' | 'Delivered' | 'Cancelled' | 'Refund pending' | 'Refunded';
+export type OrderLabel = 'Preparing' | 'Shipped' | 'Delivered' | 'Cancelled' | 'Refund pending' | 'Refund rejected' | 'Refunded';
 
 export interface ShopperOrder {
   id: string;

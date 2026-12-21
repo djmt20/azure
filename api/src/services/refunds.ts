@@ -6,6 +6,7 @@ import type { IDatabaseService } from './database.js';
 import { reverseTransfer } from './payouts.js';
 
 const FINISH_IN_STRIPE = 'Refund it in the Stripe Dashboard instead.';
+const REJECTED = 'The buyer’s bank rejected this refund, and Stripe cannot send it to the same card again. The money is back in the marketplace’s Stripe balance, so the marketplace needs to pay the buyer another way.';
 
 /** Everything the buyer paid for one seller's order: products, that seller's shipping, and the tax on both. */
 async function amountPaidToSeller(stripe: Stripe, stripeSessionId: string, sellerId: string): Promise<number> {
@@ -33,6 +34,7 @@ export async function refundOrder(options: {
 }): Promise<Order> {
   const { database, stripe, order } = options;
   if (order.paymentStatus === 'refunded') return order;
+  if (order.paymentStatus === 'refund_failed') throw new ConflictError(REJECTED);
   if (order.paymentStatus !== 'paid' && order.paymentStatus !== 'refunding') {
     throw new ConflictError('Only paid orders can be refunded');
   }
@@ -63,7 +65,8 @@ export async function refundOrder(options: {
   if (!refund) {
     // Stripe refuses a second refund to a card that rejected the first.
     if (rejected) {
-      throw new ConflictError('The buyer’s bank rejected this refund, and Stripe cannot send it to the same card again. The money is back in the marketplace’s Stripe balance, so the marketplace needs to pay the buyer another way.');
+      await database.update<Order>('orders', order.id, { paymentStatus: 'refund_failed' });
+      throw new ConflictError(REJECTED);
     }
     // Check everything that would stop the refund before taking money back from the seller.
     if (charge.disputed) throw new ConflictError('The buyer has disputed this payment with their bank. Respond to the dispute in Stripe instead.');
@@ -133,12 +136,12 @@ async function recordRefund(database: IDatabaseService, orderId: string, refund:
   }
 }
 
-/** A bank can reject a refund days later. Reopen the order so that it does not look refunded. */
-export async function reopenFailedRefund(database: IDatabaseService, refund: Stripe.Refund): Promise<boolean> {
+/** A bank can reject a refund days later. Mark the order so that it does not look refunded. */
+export async function markRefundRejected(database: IDatabaseService, refund: Stripe.Refund): Promise<boolean> {
   const orderId = refund.metadata?.marketplace_order_id;
   const order = orderId ? await database.findById<Order>('orders', orderId) : null;
   if (!order || order.stripeRefundId !== refund.id || order.paymentStatus !== 'refunded') return false;
-  await database.update<Order>('orders', order.id, { paymentStatus: 'refunding' });
+  await database.update<Order>('orders', order.id, { paymentStatus: 'refund_failed' });
   getLogger('refunds').error({ orderId: order.id, refundId: refund.id, reason: refund.failure_reason }, 'Refund to the buyer failed');
   return true;
 }

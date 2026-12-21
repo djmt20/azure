@@ -4,7 +4,7 @@ exports.up = async function up(knex) {
     table.double('refunded_total');
   });
   await knex.raw('ALTER TABLE orders DROP CONSTRAINT orders_payment_status_check');
-  await knex.raw("ALTER TABLE orders ADD CONSTRAINT orders_payment_status_check CHECK (payment_status IN ('pending', 'paid', 'failed', 'refunding', 'refunded'))");
+  await knex.raw("ALTER TABLE orders ADD CONSTRAINT orders_payment_status_check CHECK (payment_status IN ('pending', 'paid', 'failed', 'refunding', 'refunded', 'refund_failed'))");
   await knex.raw('ALTER TABLE orders DROP CONSTRAINT orders_payout_status_check');
   await knex.raw("ALTER TABLE orders ADD CONSTRAINT orders_payout_status_check CHECK (payout_status IN ('pending', 'transferred', 'not_required', 'reversed'))");
 };

@@ -205,6 +205,24 @@ export function SellerDashboardPage() {
     // Reload either way: a refund that stopped partway shows as pending.
     await loadDashboard().catch(() => undefined);
     setRefundingId(null);
+    // The result is shown above the table, which can be out of view.
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const settleRefund = async (order: SellerOrder) => {
+    if (!window.confirm(`Have you already paid ${order.buyer} back $${(order.refundedTotal ?? 0).toFixed(2)} another way?\n\nThis only records it. It does not send any money.`)) return;
+    setRefundingId(order.id);
+    setError('');
+    setNotice('');
+    try {
+      await api.settleRejectedRefund(order.id);
+      setNotice(`${order.buyer}’s order is marked as refunded.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The order could not be updated.');
+    }
+    await loadDashboard().catch(() => undefined);
+    setRefundingId(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   if (!dashboard) {
@@ -313,7 +331,7 @@ export function SellerDashboardPage() {
             <div className="table-scroll"><table className="data-table">
               <thead><tr><th>Order</th><th>Buyer</th><th>Product</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
-                {dashboard.orders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.buyer}</td><td>{order.product}</td><td><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{order.status}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} to buyer</small>}</td><td>{order.status !== 'Refunded' && order.status !== 'Cancelled' && <Button appearance="secondary" size="small" aria-label={`${order.status === 'Refund pending' ? 'Finish refund for' : 'Refund'} order ${order.id}`} disabled={refundingId !== null} onClick={() => void refundOrder(order)}>{refundingId === order.id ? 'Refunding…' : order.status === 'Refund pending' ? 'Finish refund' : 'Refund'}</Button>}</td></tr>)}
+                {dashboard.orders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.buyer}</td><td>{order.product}</td><td><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{order.status}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} to buyer</small>}{order.status === 'Refund rejected' && <small className="order-refund-note">The buyer’s bank rejected ${(order.refundedTotal ?? 0).toFixed(2)}. {isAdmin ? 'It is back in your Stripe balance: repay them another way.' : 'The marketplace needs to repay them another way.'}</small>}</td><td>{order.status === 'Refund rejected' && isAdmin && <Button appearance="secondary" size="small" aria-label={`Mark order ${order.id} as repaid`} disabled={refundingId !== null} onClick={() => void settleRefund(order)}>Mark as repaid</Button>}{order.status !== 'Refund rejected' && order.status !== 'Refunded' && order.status !== 'Cancelled' && <Button appearance="secondary" size="small" aria-label={`${order.status === 'Refund pending' ? 'Finish refund for' : 'Refund'} order ${order.id}`} disabled={refundingId !== null} onClick={() => void refundOrder(order)}>{refundingId === order.id ? 'Refunding…' : order.status === 'Refund pending' ? 'Finish refund' : 'Refund'}</Button>}</td></tr>)}
                 {dashboard.orders.length === 0 && <tr><td colSpan={5} className="no-orders">No orders have been placed with this storefront yet.</td></tr>}
               </tbody>
             </table></div>

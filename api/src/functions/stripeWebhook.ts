@@ -7,7 +7,7 @@ import { httpHandler } from '../middleware/httpHandler.js';
 import { getServices } from '../services/registry.js';
 import { getConnectWebhookSecret, getStripeClient, getWebhookSecret } from '../services/payments.js';
 import { paySellers, splitSellerPayouts } from '../services/payouts.js';
-import { reopenFailedRefund } from '../services/refunds.js';
+import { markRefundRejected } from '../services/refunds.js';
 import { getLogger } from '../logger.js';
 
 interface CheckoutSessionRecord {
@@ -49,7 +49,7 @@ app.http('stripeWebhook', {
     }
 
     if (event.type === 'refund.failed') {
-      const handled = await reopenFailedRefund(getServices().database, event.data.object);
+      const handled = await markRefundRejected(getServices().database, event.data.object);
       return { status: 200, jsonBody: { received: true, handled } };
     }
 

@@ -51,6 +51,7 @@ await import('../src/functions/sellerProducts.js');
 await import('../src/functions/checkout.js');
 await import('../src/functions/stripeWebhook.js');
 await import('../src/functions/refundSellerOrder.js');
+await import('../src/functions/settleRejectedRefund.js');
 await import('../src/functions/updateSellerOrder.js');
 const { SHIPPING_RULE, shippingBySeller, splitSellerPayouts } = await import('../src/services/payouts.js');
 
@@ -402,21 +403,44 @@ describe('Stripe Connect integration', () => {
         expect((await invoke('updateSellerOrder', { status: 'shipped' }, {}, { id: orderId })).status).toBe(409);
       });
 
-      it('reopens an order when the bank rejects its refund, and says the buyer must be paid another way', async () => {
+      it('makes a refund again, with a new key, after it was canceled in Stripe', async () => {
         await refund();
-        refunds[0].status = 'failed';
-        mocks.constructEvent.mockReturnValue({ id: 'evt_failed', type: 'refund.failed', data: { object: refunds[0] } });
-        expect((await invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' })).jsonBody.handled).toBe(true);
-        expect((await order()).paymentStatus).toBe('refunding');
-        const again = await refund();
-        expect(again.status).toBe(409);
-        expect(again.jsonBody.error.message).toContain('another way');
-        expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
-        // A refund canceled in Stripe can be made again, with a new key.
+        await database.update('orders', orderId, { paymentStatus: 'refunding' });
         refunds[0].status = 'canceled';
         expect((await refund()).jsonBody.order).toMatchObject({ paymentStatus: 'refunded', stripeRefundId: 're_2', payoutStatus: 'reversed' });
         expect(mocks.refundCreate.mock.calls[1][1]).toEqual({ idempotencyKey: `order-${orderId}-refund-1` });
         expect(await stock()).toBe(5);
+      });
+
+      it('flags a refund the bank rejects until an admin has repaid the buyer', async () => {
+        const settle = () => invoke('settleRejectedRefund', {}, {}, { id: orderId });
+        const failed = () => {
+          mocks.constructEvent.mockReturnValue({ id: 'evt_failed', type: 'refund.failed', data: { object: refunds[0] } });
+          return invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' });
+        };
+        await refund();
+        refunds[0].status = 'failed';
+        expect((await failed()).jsonBody.handled).toBe(true);
+        expect((await order()).paymentStatus).toBe('refund_failed');
+        const again = await refund();
+        expect(again.status).toBe(409);
+        expect(again.jsonBody.error.message).toContain('another way');
+        expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
+        expect((await settle()).status).toBe(403);
+        mocks.services.current.auth = { authenticate: () => ({ id: userId, email: 'admin@example.test', role: 'admin' }) };
+        expect((await settle()).jsonBody.order.paymentStatus).toBe('refunded');
+        expect((await settle()).status).toBe(409);
+        // Stripe can repeat the event.
+        expect((await failed()).jsonBody.handled).toBe(false);
+        expect((await order()).paymentStatus).toBe('refunded');
+      });
+
+      it('notices a rejected refund even if its event never arrived', async () => {
+        await refund();
+        await database.update('orders', orderId, { paymentStatus: 'refunding' });
+        refunds[0].status = 'failed';
+        expect((await refund()).status).toBe(409);
+        expect((await order()).paymentStatus).toBe('refund_failed');
       });
     });
   });

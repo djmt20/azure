@@ -138,6 +138,20 @@ paths:
         '403': { description: Order belongs to another seller }
         '404': { description: Order not found }
         '409': { description: Order cannot be refunded; the message says why }
+  /seller/orders/{id}/refund/settled:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Record that the marketplace repaid a buyer whose bank rejected the refund (admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated order }
+        '403': { description: Admin account required }
+        '404': { description: Order not found }
+        '409': { description: Order has no rejected refund }
   /openapi:
     get:
       summary: Return the OpenAPI definition

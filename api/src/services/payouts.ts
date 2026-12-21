@@ -117,7 +117,7 @@ export async function paySellers(options: {
       }
       await database.update<Order>('orders', order.id, { payoutStatus: 'transferred', stripeTransferId: transfer.id });
       const current = await database.findById<Order>('orders', order.id);
-      if (current?.paymentStatus === 'refunding' || current?.paymentStatus === 'refunded') {
+      if (current && current.paymentStatus !== 'paid') {
         // The order was refunded while this payout was being made.
         await reverseTransfer(stripe, transfer.id);
         await database.update<Order>('orders', order.id, { payoutStatus: 'reversed' });

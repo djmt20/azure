@@ -63,7 +63,7 @@ export function OrdersPage() {
         <thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
         <tbody>
           {visibleOrders.map((order) => (
-            <tr key={order.id}><td><strong>#{order.id}</strong></td><td>{order.date}</td><td>{order.items}</td><td>${order.total.toFixed(2)}{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} refunded with shipping and tax</small>}</td><td><Badge appearance="tint" color={order.status === 'Delivered' ? 'success' : order.status === 'Preparing' ? 'warning' : 'informative'}>{order.status}</Badge></td></tr>
+            <tr key={order.id}><td><strong>#{order.id}</strong></td><td>{order.date}</td><td>{order.items}</td><td>${order.total.toFixed(2)}{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} refunded with shipping and tax</small>}</td><td><Badge appearance="tint" color={order.status === 'Delivered' ? 'success' : order.status === 'Preparing' ? 'warning' : 'informative'}>{order.status}</Badge>{order.status === 'Refund rejected' && <small className="order-refund-note">Your bank rejected it. The marketplace needs to repay you another way.</small>}</td></tr>
           ))}
           {visibleOrders.length === 0 && <tr><td colSpan={5} className="no-orders">{orders.length === 0 ? 'You haven’t bought anything yet.' : 'No purchases in this category just yet.'}{orders.length === 0 && sells && <> Looking for orders from your customers? <Link className="text-link" to="/seller/dashboard?view=orders">See customer orders</Link></>}</td></tr>}
         </tbody>

@@ -123,6 +123,7 @@ function mapProduct(
 function mapStatus({ status, paymentStatus }: Order): OrderLabel {
   if (paymentStatus === 'refunded') return 'Refunded';
   if (paymentStatus === 'refunding') return 'Refund pending';
+  if (paymentStatus === 'refund_failed') return 'Refund rejected';
   if (status === 'shipped') return 'Shipped';
   if (status === 'delivered') return 'Delivered';
   if (status === 'cancelled') return 'Cancelled';
@@ -362,6 +363,11 @@ export const liveClient = {
 
   async refundSellerOrder(id: string): Promise<Order> {
     const response = await request<{ order: Order }>(`/seller/orders/${encodeURIComponent(id)}/refund`, { method: 'POST' });
+    return response.order;
+  },
+
+  async settleRejectedRefund(id: string): Promise<Order> {
+    const response = await request<{ order: Order }>(`/seller/orders/${encodeURIComponent(id)}/refund/settled`, { method: 'POST' });
     return response.order;
   },
 };
