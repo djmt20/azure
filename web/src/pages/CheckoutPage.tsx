@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Button, Card, Text } from '@fluentui/react-components';
-import { ArrowRightRegular } from '@fluentui/react-icons';
+import { ArrowRightRegular, DeleteRegular } from '@fluentui/react-icons';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/index';
 import type { Cart, ShippingAddress } from '../api/types';
+import { deliveryCountries, type DeliveryCountry } from '../regions';
 
 export function CheckoutPage() {
   const navigate = useNavigate();
@@ -17,10 +18,11 @@ export function CheckoutPage() {
     city: '',
     region: '',
     postalCode: '',
-    country: 'US',
+    country: 'CA',
   });
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -36,7 +38,20 @@ export function CheckoutPage() {
 
   const subtotal = useMemo(() => cart?.items.reduce((sum, item) => sum + item.lineTotal, 0) ?? 0, [cart]);
   const shippingCost = subtotal > 50 || subtotal === 0 ? 0 : 6;
+  const country = deliveryCountries[shipping.country as DeliveryCountry];
   const totalBeforeTax = subtotal + shippingCost;
+
+  const removeItem = async (productId: string) => {
+    setRemovingId(productId);
+    setError('');
+    try {
+      setCart(await api.removeFromCart(productId));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The item could not be removed.');
+    } finally {
+      setRemovingId(null);
+    }
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -73,15 +88,20 @@ export function CheckoutPage() {
               <label className="checkout-form-wide">Full name<input required maxLength={100} autoComplete="name" value={shipping.name} onChange={(event) => setShipping({ ...shipping, name: event.target.value })} /></label>
               <label className="checkout-form-wide">Address<input required maxLength={200} autoComplete="shipping address-line1" value={shipping.line1} onChange={(event) => setShipping({ ...shipping, line1: event.target.value })} /></label>
               <label className="checkout-form-wide">Apartment, suite, etc. <span className="muted">(optional)</span><input maxLength={200} autoComplete="shipping address-line2" value={shipping.line2} onChange={(event) => setShipping({ ...shipping, line2: event.target.value })} /></label>
+              <label className="checkout-form-wide">Country<select required autoComplete="shipping country" value={shipping.country} onChange={(event) => setShipping({ ...shipping, country: event.target.value, region: '' })}>
+                {Object.entries(deliveryCountries).map(([code, { name }]) => <option key={code} value={code}>{name}</option>)}
+              </select></label>
               <label>City<input required maxLength={100} autoComplete="shipping address-level2" value={shipping.city} onChange={(event) => setShipping({ ...shipping, city: event.target.value })} /></label>
-              <label>State / region<input required maxLength={100} autoComplete="shipping address-level1" value={shipping.region} onChange={(event) => setShipping({ ...shipping, region: event.target.value })} /></label>
-              <label>Postal code<input required maxLength={20} autoComplete="shipping postal-code" value={shipping.postalCode} onChange={(event) => setShipping({ ...shipping, postalCode: event.target.value })} /></label>
-              <label>Country<input required maxLength={2} minLength={2} autoComplete="shipping country" value={shipping.country} onChange={(event) => setShipping({ ...shipping, country: event.target.value.toUpperCase() })} /></label>
+              <label>{country.regionLabel}<select required autoComplete="shipping address-level1" value={shipping.region} onChange={(event) => setShipping({ ...shipping, region: event.target.value })}>
+                <option value="" disabled>Choose…</option>
+                {country.regions.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+              </select></label>
+              <label className="checkout-form-wide">{country.postalLabel}<input required maxLength={20} autoComplete="shipping postal-code" value={shipping.postalCode} onChange={(event) => setShipping({ ...shipping, postalCode: event.target.value })} /></label>
             </div>
           </section></fieldset>
-          <Button type="submit" appearance="primary" size="large" icon={<ArrowRightRegular />} iconPosition="after" disabled={submitting}>{submitting ? 'Opening secure checkout…' : 'Continue to secure payment'}</Button>
+          <Button type="submit" appearance="primary" size="large" icon={<ArrowRightRegular />} iconPosition="after" disabled={submitting || removingId !== null}>{submitting ? 'Opening secure checkout…' : 'Continue to secure payment'}</Button>
         </form>
-        <Card className="checkout-summary"><span className="eyebrow">Your order</span>{cart.items.map((item) => <div className="checkout-summary-item" key={item.product.id}><img src={item.product.image} alt="" /><div><strong>{item.product.name}</strong><small>{item.quantity} × ${item.product.price.toFixed(2)}</small></div><span>${item.lineTotal.toFixed(2)}</span></div>)}<div className="checkout-totals"><div><span>Subtotal</span><strong>${subtotal.toFixed(2)}</strong></div><div><span>Shipping</span><strong>{shippingCost === 0 ? 'Free' : `$${shippingCost.toFixed(2)}`}</strong></div><div><span>Tax</span><span className="muted">Calculated at payment</span></div><div className="summary-total"><span>Total before tax</span><strong>${totalBeforeTax.toFixed(2)}</strong></div></div></Card>
+        <Card className="checkout-summary"><span className="eyebrow">Your order</span>{cart.items.map((item) => <div className="checkout-summary-item" key={item.product.id}><img src={item.product.image} alt="" /><div><strong>{item.product.name}</strong><small>{item.quantity} × ${item.product.price.toFixed(2)}</small></div><span>${item.lineTotal.toFixed(2)}</span><Button appearance="subtle" icon={<DeleteRegular />} aria-label={`Remove ${item.product.name}`} title="Remove" disabled={submitting || removingId !== null} onClick={() => void removeItem(item.product.id)} /></div>)}<div className="checkout-totals"><div><span>Subtotal</span><strong>${subtotal.toFixed(2)}</strong></div><div><span>Shipping</span><strong>{shippingCost === 0 ? 'Free' : `$${shippingCost.toFixed(2)}`}</strong></div><div><span>Tax</span><span className="muted">Calculated at payment</span></div><div className="summary-total"><span>Total before tax</span><strong>${totalBeforeTax.toFixed(2)}</strong></div></div></Card>
       </div>
     </main>
   );
