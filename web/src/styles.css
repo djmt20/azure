@@ -133,7 +133,6 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .purchase-row select { width: 80px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--raised); }
 .product-detail-info > button { width: 100%; min-height: 42px; }
 .purchase-row select:disabled { opacity: .55; cursor: not-allowed; }
-.product-information .translation-note { margin-top: 8px; color: var(--muted); font-size: 12px; }
 .out-of-stock { margin: 0; padding: 11px 16px; border: 1px solid var(--border); border-radius: 7px; background: var(--sunken); color: var(--brand-deep); font-weight: 650; text-align: center; }
 .shipping-note { margin: 11px 0 0; text-align: center; color: var(--muted); font-size: 11px; }
 .checkout-page > .back-link { margin: 0 0 20px; }

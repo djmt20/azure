@@ -91,7 +91,6 @@ export const en = {
     tabDetails: 'Details',
     tabShipping: 'Shipping',
     tabReviews: 'Reviews',
-    translated: 'Description translated automatically.',
     noDescription: 'The seller has not added a product description.',
     shippingInfo: 'Shipping information is provided by the seller during checkout.',
     noReviews: 'There are no reviews available for this product.',
