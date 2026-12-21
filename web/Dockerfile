@@ -2,8 +2,6 @@
 # The web app depends on the @marketplace/shared workspace package.
 
 FROM node:22-bookworm-slim AS build
-ARG VITE_STRIPE_PUBLISHABLE_KEY
-ENV VITE_STRIPE_PUBLISHABLE_KEY=$VITE_STRIPE_PUBLISHABLE_KEY
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY api/package.json api/

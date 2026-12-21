@@ -5,7 +5,7 @@ node_modules/
 .env
 .env.*
 !.env.example
-api/local.settings.json
+api/local.settings.json*
 data/
 .azure/
 .copilot-azure/
@@ -13,3 +13,17 @@ data/
 DEPLOYMENT_*.md
 deployment-commands.sh
 .DS_Store
+
+# Credentials and database dumps
+stripe_backup_code*
+*.backup
+
+# Local Azurite storage
+AzuriteConfig
+__azurite_db_*.json
+__blobstorage__/
+__queuestorage__/
+
+# Editor scratch files
+Untitled-*
+/SELECT*.sql

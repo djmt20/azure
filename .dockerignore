@@ -4,7 +4,7 @@
 .git
 .env
 .env.*
-api/local.settings.json
+api/local.settings.json*
 .azure
 .venv
 data
