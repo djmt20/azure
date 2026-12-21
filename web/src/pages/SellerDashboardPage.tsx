@@ -34,7 +34,9 @@ export function SellerDashboardPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [paymentStatus, setPaymentStatus] = useState<SellerPaymentStatus>();
   const [country, setCountry] = useState<SellerCountry | ''>('');
-  const [view, setView] = useState<DashboardView>('listings');
+  const [view, setView] = useState<DashboardView>(
+    () => new URLSearchParams(window.location.search).get('view') === 'orders' ? 'orders' : 'listings',
+  );
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<SellerProductInput>(emptyProduct);
   const [productSlugTouched, setProductSlugTouched] = useState(false);
@@ -230,7 +232,7 @@ export function SellerDashboardPage() {
         <span className="eyebrow">Your studio</span>
         <Button appearance="subtle" icon={<StoreMicrosoftRegular />} className={view === 'overview' ? 'sidebar-selected' : ''} onClick={() => setView('overview')}>Overview</Button>
         <Button appearance="subtle" icon={<BoxRegular />} className={view === 'listings' ? 'sidebar-selected' : ''} onClick={() => setView('listings')}>Listings</Button>
-        <Button appearance="subtle" icon={<ArrowUpRightRegular />} className={view === 'orders' ? 'sidebar-selected' : ''} onClick={() => setView('orders')}>Orders</Button>
+        <Button appearance="subtle" icon={<ArrowUpRightRegular />} className={view === 'orders' ? 'sidebar-selected' : ''} onClick={() => setView('orders')}>Customer orders</Button>
         <span className="eyebrow sidebar-subhead">Account</span>
         <Button appearance="subtle" icon={<StoreMicrosoftRegular />} onClick={() => window.location.assign('/')}>Storefront</Button>
         <div className="seller-sidebar-note"><span className="maker-avatar">{isAdmin ? 'AD' : dashboard.storefront.slice(0, 2).toUpperCase()}</span><span>{dashboard.storefront}<small>{isAdmin ? 'Admin account' : 'Maker account'}</small></span></div>
@@ -239,7 +241,7 @@ export function SellerDashboardPage() {
         <div className="section-heading page-title">
           <div>
             <span className="eyebrow">Seller workspace</span>
-            <h1>{view === 'listings' ? 'Product listings' : view === 'orders' ? 'Orders' : dashboard.storefront}</h1>
+            <h1>{view === 'listings' ? 'Product listings' : view === 'orders' ? 'Customer orders' : dashboard.storefront}</h1>
           </div>
           {view === 'listings' && !isAdmin && <Button appearance="primary" icon={<AddRegular />} onClick={openCreate}>Add product</Button>}
           {view !== 'listings' && <Button appearance="primary" icon={<BoxRegular />} onClick={() => setView('listings')}>Manage product listings</Button>}

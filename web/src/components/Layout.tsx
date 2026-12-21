@@ -12,7 +12,7 @@ const navigation = [
   { to: '/', label: 'Discover' },
   { to: '/cart', label: 'Cart' },
   { to: '/seller/dashboard', label: 'Seller Dashboard' },
-  { to: '/orders', label: 'Orders' },
+  { to: '/orders', label: 'My purchases' },
 ];
 
 export function Layout({ user, onLogout }: LayoutProps) {

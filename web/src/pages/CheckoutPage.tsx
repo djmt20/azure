@@ -71,7 +71,7 @@ export function CheckoutPage() {
   };
 
   if (success) {
-    return <main className="page-shell narrow-shell checkout-success"><span className="eyebrow">Checkout complete</span><h1>Thank you for your order.</h1><p>Your order will appear after Stripe confirms payment.</p><div className="checkout-success-actions"><Button appearance="primary" onClick={() => navigate('/orders')}>View orders</Button><Link className="text-link" to="/">Continue shopping</Link></div></main>;
+    return <main className="page-shell narrow-shell checkout-success"><span className="eyebrow">Checkout complete</span><h1>Thank you for your order.</h1><p>Your order will appear after Stripe confirms payment.</p><div className="checkout-success-actions"><Button appearance="primary" onClick={() => navigate('/orders')}>View my purchases</Button><Link className="text-link" to="/">Continue shopping</Link></div></main>;
   }
 
   if (loading) return <main className="page-shell narrow-shell"><p>Preparing your checkout…</p></main>;
