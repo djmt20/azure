@@ -51,14 +51,20 @@ export async function refundOrder(options: {
 
   // Read after the charge, so that a refund made in between is always seen here.
   let refund: Stripe.Refund | undefined;
-  let failedRefunds = 0;
+  let rejected = false;
+  let canceled = 0;
   for await (const item of stripe.refunds.list({ charge: charge.id, limit: 100 })) {
     if (item.metadata?.marketplace_order_id !== order.id) continue;
-    if (item.status === 'failed' || item.status === 'canceled') failedRefunds += 1;
+    if (item.status === 'failed') rejected = true;
+    else if (item.status === 'canceled') canceled += 1;
     else refund = item;
   }
   const amount = refund?.amount ?? await amountPaidToSeller(stripe, session.id, order.sellerId);
   if (!refund) {
+    // Stripe refuses a second refund to a card that rejected the first.
+    if (rejected) {
+      throw new ConflictError('The buyer’s bank rejected this refund, and Stripe cannot send it to the same card again. The money is back in the marketplace’s Stripe balance, so the marketplace needs to pay the buyer another way.');
+    }
     // Check everything that would stop the refund before taking money back from the seller.
     if (charge.disputed) throw new ConflictError('The buyer has disputed this payment with their bank. Respond to the dispute in Stripe instead.');
     if (amount <= 0) throw new ConflictError('There is nothing to refund on this order');
@@ -91,8 +97,8 @@ export async function refundOrder(options: {
     charge: charge.id,
     amount,
     metadata: { marketplace_order_id: order.id, marketplace_seller_id: order.sellerId },
-    // The same key for simultaneous requests, but a new one after Stripe reports a failed refund.
-  }, { idempotencyKey: `order-${order.id}-refund-${failedRefunds}` });
+    // The same key for simultaneous requests, but a new one after a refund is canceled in Stripe.
+  }, { idempotencyKey: `order-${order.id}-refund-${canceled}` });
 
   return recordRefund(database, order.id, refund, transfer !== undefined);
 }
@@ -127,7 +133,7 @@ async function recordRefund(database: IDatabaseService, orderId: string, refund:
   }
 }
 
-/** A bank can reject a refund days later. Reopen the order so that the refund can be tried again. */
+/** A bank can reject a refund days later. Reopen the order so that it does not look refunded. */
 export async function reopenFailedRefund(database: IDatabaseService, refund: Stripe.Refund): Promise<boolean> {
   const orderId = refund.metadata?.marketplace_order_id;
   const order = orderId ? await database.findById<Order>('orders', orderId) : null;

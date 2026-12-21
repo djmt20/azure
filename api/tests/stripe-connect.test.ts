@@ -402,12 +402,18 @@ describe('Stripe Connect integration', () => {
         expect((await invoke('updateSellerOrder', { status: 'shipped' }, {}, { id: orderId })).status).toBe(409);
       });
 
-      it('reopens an order when the bank rejects its refund, and retries with a new key', async () => {
+      it('reopens an order when the bank rejects its refund, and says the buyer must be paid another way', async () => {
         await refund();
         refunds[0].status = 'failed';
         mocks.constructEvent.mockReturnValue({ id: 'evt_failed', type: 'refund.failed', data: { object: refunds[0] } });
         expect((await invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' })).jsonBody.handled).toBe(true);
         expect((await order()).paymentStatus).toBe('refunding');
+        const again = await refund();
+        expect(again.status).toBe(409);
+        expect(again.jsonBody.error.message).toContain('another way');
+        expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
+        // A refund canceled in Stripe can be made again, with a new key.
+        refunds[0].status = 'canceled';
         expect((await refund()).jsonBody.order).toMatchObject({ paymentStatus: 'refunded', stripeRefundId: 're_2', payoutStatus: 'reversed' });
         expect(mocks.refundCreate.mock.calls[1][1]).toEqual({ idempotencyKey: `order-${orderId}-refund-1` });
         expect(await stock()).toBe(5);
