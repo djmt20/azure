@@ -72,7 +72,11 @@ export interface SellerPaymentStatus {
   connected: boolean;
   ready: boolean;
   status: string;
+  onboardingComplete?: boolean;
+  requirementsStatus?: string | null;
 }
+
+export type SellerCountry = 'CA' | 'US';
 
 export interface SellerPaymentOnboarding {
   url: string;

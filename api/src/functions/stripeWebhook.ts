@@ -5,7 +5,8 @@ import type { CartItem, Order, OrderItem, Product, Seller, ShippingAddress } fro
 import { BadRequestError, NotFoundError } from '../errors/errorTypes.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { getServices } from '../services/registry.js';
-import { getPlatformFeeRate, getStripeClient, getWebhookSecret, stripeOperation } from '../services/payments.js';
+import { getConnectWebhookSecret, getPlatformFeeRate, getStripeClient, getWebhookSecret, stripeOperation } from '../services/payments.js';
+import { getLogger } from '../logger.js';
 
 interface CheckoutSessionRecord {
   id: string;
@@ -37,9 +38,10 @@ app.http('stripeWebhook', {
     if (!signature) throw new BadRequestError('Missing Stripe-Signature header');
     const rawBody = await request.text();
     const stripe = getStripeClient();
+    const secret = getWebhookSecret();
     let event: Stripe.Event;
     try {
-      event = stripe.webhooks.constructEvent(rawBody, signature, getWebhookSecret());
+      event = stripe.webhooks.constructEvent(rawBody, signature, secret);
     } catch {
       throw new BadRequestError('Invalid Stripe webhook signature');
     }
@@ -63,10 +65,12 @@ app.http('stripeWebhook', {
       return { status: 200, jsonBody: { received: true, duplicate: true } };
     }
 
-    if (!paymentSucceeded) {
+    if (!paymentSucceeded && event.type === 'checkout.session.async_payment_failed') {
       await database.update<CheckoutSessionRecord>('checkoutSessions', checkoutSession.id, { status: 'failed' });
       return { status: 200, jsonBody: { received: true, fulfilled: false } };
     }
+    // Delayed payment methods can complete Checkout before the payment succeeds.
+    if (!paymentSucceeded) return { status: 200, jsonBody: { received: true, fulfilled: false } };
 
     const paymentIntentId = typeof stripeSession.payment_intent === 'string'
       ? stripeSession.payment_intent
@@ -87,7 +91,9 @@ app.http('stripeWebhook', {
 
     const feeRate = getPlatformFeeRate();
     const transfers = new Map<string, string>();
-    for (const [sellerId, sellerItems] of groups) {
+    // Existing sessions used separate transfers; new destination charges transfer automatically.
+    const isDestinationCharge = stripeSession.metadata?.charge_pattern === 'destination';
+    for (const [sellerId, sellerItems] of isDestinationCharge ? [] : groups) {
       const seller = await database.findById<Seller>('sellers', sellerId);
       if (!seller?.stripeAccountId) continue;
       const account = await stripeOperation(() => stripe.v2.core.accounts.retrieve(seller.stripeAccountId!, {
@@ -125,7 +131,7 @@ app.http('stripeWebhook', {
           checkoutSessionId: checkoutSession.id,
           stripePaymentIntentId: paymentIntentId,
           stripeTransferId: transfers.get(sellerId),
-          payoutStatus: transfers.has(sellerId) ? 'transferred' : 'pending',
+          payoutStatus: isDestinationCharge || transfers.has(sellerId) ? 'transferred' : 'pending',
           status: 'processing',
           paymentStatus: 'paid',
           shippingAddress: checkoutSession.shippingAddress,
@@ -160,5 +166,47 @@ app.http('stripeWebhook', {
     });
 
     return { status: 200, jsonBody: { received: true, fulfilled: true } };
+  }),
+});
+
+app.http('stripeConnectWebhook', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'stripe/connect-webhook',
+  handler: httpHandler(async (request) => {
+    const signature = request.headers.get('stripe-signature');
+    if (!signature) throw new BadRequestError('Missing Stripe-Signature header');
+    const rawBody = await request.text();
+    const stripeClient = getStripeClient();
+    const secret = getConnectWebhookSecret();
+    let notification: ReturnType<typeof stripeClient.parseEventNotification>;
+    try {
+      // Thin notifications contain identifiers, not a snapshot of the account.
+      notification = stripeClient.parseEventNotification(rawBody, signature, secret);
+    } catch {
+      throw new BadRequestError('Invalid Stripe Connect webhook signature');
+    }
+    const event = await stripeClient.v2.core.events.retrieve(notification.id);
+    switch (event.type) {
+      case 'v2.core.account[requirements].updated':
+      case 'v2.core.account[configuration.recipient].capability_status_updated': {
+        if (!('related_object' in event) || !event.related_object?.id) {
+          throw new BadRequestError('Stripe Connect event is missing its account');
+        }
+        // Fetch current requirements instead of caching onboarding state in our database.
+        const account = await stripeClient.v2.core.accounts.retrieve(event.related_object.id, {
+          include: ['configuration.recipient', 'requirements'],
+        });
+        getLogger('stripe-connect').info({
+          accountId: account.id,
+          eventType: event.type,
+          requirementsStatus: account.requirements?.summary?.minimum_deadline?.status,
+          transfersStatus: account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status,
+        }, 'Connected account status changed');
+        return { status: 200, jsonBody: { received: true, handled: true } };
+      }
+      default:
+        return { status: 200, jsonBody: { received: true, handled: false } };
+    }
   }),
 });

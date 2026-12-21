@@ -12,6 +12,7 @@ import { httpHandler } from '../middleware/httpHandler.js';
 import { validateBody, validateParams, validateQuery } from '../middleware/validateRequest.js';
 import { getServices } from '../services/registry.js';
 import { findSellerForUser } from '../services/marketplace.js';
+import { getStripeClient, stripeOperation } from '../services/payments.js';
 
 async function requireSeller(request: Parameters<typeof requireUser>[0]) {
   const { auth, database } = getServices();
@@ -49,10 +50,20 @@ app.http('createSellerProduct', {
     if (!seller) throw new ForbiddenError('Admins cannot create a product without selecting a seller');
     const slugOwner = await database.findOne<Product>('products', { slug: input.slug });
     if (slugOwner) throw new ConflictError('That product slug is already in use');
+    if (!seller.stripeAccountId) throw new ForbiddenError('Complete Stripe onboarding before creating a product');
+    const productId = randomUUID();
+    // Products belong to the platform; metadata links each one to its seller's connected account.
+    const stripeProduct = await stripeOperation(() => getStripeClient().products.create({
+      name: input.name,
+      description: input.description,
+      default_price_data: { unit_amount: Math.round(input.price * 100), currency: 'usd' },
+      metadata: { marketplace_product_id: productId, marketplace_seller_id: seller.id, connected_account_id: seller.stripeAccountId! },
+    }, { idempotencyKey: `product-${productId}` }));
     const now = new Date().toISOString();
     const product = await database.create<Product>('products', {
-      id: randomUUID(),
+      id: productId,
       sellerId: seller.id,
+      stripeProductId: stripeProduct.id,
       ...input,
       imageUrl: input.imageUrl || undefined,
       isActive: true,
@@ -77,6 +88,20 @@ app.http('updateSellerProduct', {
     if (product.sellerId !== seller?.id && user.role !== 'admin') throw new ForbiddenError('This product belongs to another seller');
     const slugOwner = await database.findOne<Product>('products', { slug: input.slug });
     if (slugOwner && slugOwner.id !== id) throw new ConflictError('That product slug is already in use');
+    if (product.stripeProductId) {
+      const stripeClient = getStripeClient();
+      let defaultPrice: string | undefined;
+      if (Number(product.price) !== input.price) {
+        // Stripe prices are immutable, so changing a price creates a new default price.
+        const price = await stripeOperation(() => stripeClient.prices.create({
+          product: product.stripeProductId!, unit_amount: Math.round(input.price * 100), currency: 'usd',
+        }));
+        defaultPrice = price.id;
+      }
+      await stripeOperation(() => stripeClient.products.update(product.stripeProductId!, {
+        name: input.name, description: input.description, ...(defaultPrice ? { default_price: defaultPrice } : {}),
+      }));
+    }
     const updated = await database.update<Product>('products', id, {
       ...input,
       imageUrl: input.imageUrl || undefined,
@@ -96,6 +121,9 @@ app.http('deleteSellerProduct', {
     const product = await database.findById<Product>('products', id);
     if (!product) throw new NotFoundError('Product', id);
     if (product.sellerId !== seller?.id && user.role !== 'admin') throw new ForbiddenError('This product belongs to another seller');
+    if (product.stripeProductId) {
+      await stripeOperation(() => getStripeClient().products.update(product.stripeProductId!, { active: false }));
+    }
     await database.update<Product>('products', id, { isActive: false });
     return { status: 204 };
   }),

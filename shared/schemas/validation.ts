@@ -50,6 +50,10 @@ export const addCartItemSchema = z.object({
   quantity: z.number().int().min(1).max(99),
 }).strict();
 
+export const updateCartItemSchema = z.object({
+  quantity: z.number().int().min(1).max(99),
+}).strict();
+
 export const shippingAddressSchema = z.object({
   name: z.string().trim().min(1).max(100),
   line1: z.string().trim().min(1).max(200),
@@ -71,6 +75,9 @@ export const updateOrderSchema = z.object({
 }).strict();
 
 export const orderIdParamsSchema = z.object({ id: z.string().uuid() });
+export const sellerOnboardingSchema = z.object({
+  country: z.enum(['CA', 'US']).optional(),
+}).strict();
 export const emptyQuerySchema = z.object({}).strict();
 
 export type RegisterInput = z.infer<typeof registerSchema>;
@@ -78,5 +85,7 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type CreateSellerInput = z.infer<typeof createSellerSchema>;
 export type ProductSearchInput = z.infer<typeof productSearchSchema>;
 export type AddCartItemInput = z.infer<typeof addCartItemSchema>;
+export type UpdateCartItemInput = z.infer<typeof updateCartItemSchema>;
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
+export type SellerOnboardingInput = z.infer<typeof sellerOnboardingSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderSchema>;

@@ -50,8 +50,9 @@ Create `api/local.settings.json` from the local values below. This file is ignor
     "AUTH_JWT_SECRET": "replace-with-a-long-random-local-secret",
     "STRIPE_SECRET_KEY": "",
     "STRIPE_WEBHOOK_SECRET": "",
+    "STRIPE_CONNECT_WEBHOOK_SECRET": "",
     "STRIPE_PLATFORM_FEE_RATE": "0.10",
-    "PUBLIC_APP_URL": "http://localhost:5173"
+    "PUBLIC_APP_URL": "http://localhost:5174"
   },
   "Host": {
     "CORS": "*"
@@ -74,14 +75,43 @@ npm run build
 Run the API:
 
 ```bash
-npm run start --workspace @marketplace/api
+  npm run start --workspace @marketplace/api
 ```
 
 Run the frontend in another terminal:
 
 ```bash
 npm run dev --workspace web
+
 ```
+
+## Stripe Connect Setup
+
+Use a Stripe sandbox and set `STRIPE_SECRET_KEY` to a server-side key with the required permissions. Set `PUBLIC_APP_URL` to the frontend origin and `STRIPE_PLATFORM_FEE_RATE` to the platform's share of each product subtotal (the sample defaults to 10%). The platform also pays Stripe processing fees; confirm your fee covers them.
+
+Checkout calculates tax with [Stripe Tax](https://docs.stripe.com/tax/set-up) from the buyer's delivery address. The platform is the liable party (`automatic_tax.liability: self`): it keeps the tax collected and must remit it, while the seller receives products plus shipping minus the platform fee. Before taking payments:
+
+1. In Stripe Dashboard **Tax > Settings**, set the head office address and a preset product tax code. Automatic tax does not work until Stripe Tax is active.
+2. Add a registration for every jurisdiction where the platform must collect. **Stripe collects no tax, and reports no error, where there is no active registration.**
+3. If `STRIPE_SECRET_KEY` is a restricted key, allow it to write Customers as well as Checkout Sessions.
+
+Run the migration after updating. Sellers can create a profile, choose their business country (Canada or the United States, which cannot be changed later), select **Onboard to collect payments**, and add platform-level products once their Stripe account has been created. The storefront lists products from every seller; each checkout can contain products from only one seller and requires that seller's transfer capability to be active.
+
+Configure two Stripe webhook destinations and keep their signing secrets separate:
+
+1. For platform snapshot events, send `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `checkout.session.async_payment_failed` to `/api/stripe/webhook`; set `STRIPE_WEBHOOK_SECRET` to that destination's signing secret. Paid events create orders; the checkout return page does not fulfill orders.
+2. In Stripe Dashboard, open **Developers > Webhooks > Add destination**, select **Connected accounts**, choose **Show advanced options > Thin**, and select `v2.core.account[requirements].updated` and `v2.core.account[configuration.recipient].capability_status_updated`. Send them to `/api/stripe/connect-webhook` and set `STRIPE_CONNECT_WEBHOOK_SECRET` to that destination's signing secret. The handler retrieves current account status, which sellers can review and address in their dashboard.
+
+For local testing, run separate Stripe CLI listeners and use the signing secret printed by each listener for its corresponding setting:
+
+```bash
+stripe listen --events 'checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed' --forward-to http://127.0.0.1:7071/api/stripe/webhook
+stripe listen --events 'v2.core.account[requirements].updated,v2.core.account[configuration.recipient].capability_status_updated' --forward-to http://127.0.0.1:7071/api/stripe/connect-webhook
+```
+
+Forward straight to the API, changing `7071` if yours uses another port. Vite sends `/api` to the live site unless `VITE_API_PROXY_TARGET` is set, so do not forward webhooks through it.
+
+For local development set `VITE_API_PROXY_TARGET=http://localhost:7071` when starting Vite. Existing products without Stripe product IDs remain in the local catalog; newly created listings are also created on the platform Stripe account. Account requirements and transfer readiness are fetched from Stripe, not stored locally.
 
 ## Database Schema
 
@@ -90,10 +120,14 @@ The PostgreSQL schema is managed with Knex migrations in `api/migrations/`. Comm
 Apply migrations to a database with:
 
 ```bash
-DATABASE_URL='postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require' \
-  npm run migrate --workspace @marketplace/api
+DATABASE_URL='postgresql://marketplace:marketplace@localhost:5432/postgres?sslmode=disable' \
+  npm run migrate --workspace @marketplace/api -- --verbose
 ```
 
+```
+DATABASE_URL='postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require' \
+  npm run migrate --workspace @marketplace/api -- --verbose
+```
 Do not commit database dumps, live customer data, passwords, or connection strings.
 
 ## Testing
@@ -113,6 +147,7 @@ The `infra/` directory contains Bicep templates for the Azure resources. Store p
 - `AUTH_JWT_SECRET`
 - `STRIPE_SECRET_KEY`
 - `STRIPE_WEBHOOK_SECRET`
+- `STRIPE_CONNECT_WEBHOOK_SECRET`
 - `PUBLIC_APP_URL`
 
 The Stripe secret and webhook signing secret must remain server-side. Never expose them through the React application or commit them to Git.

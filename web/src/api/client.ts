@@ -22,6 +22,7 @@ import type {
   MarketplaceUser,
   Product,
   SellerDashboardData,
+  SellerCountry,
   SellerPaymentOnboarding,
   SellerPaymentStatus,
   SellerProductInput,
@@ -202,10 +203,17 @@ export const liveClient = {
   },
 
   async getProducts(): Promise<Product[]> {
-    const response = await request<ProductListResponse & {
-      items: Array<EntityProduct & { sellerName: string }>;
-    }>('/products');
-    return response.items.map(mapProduct);
+    const products: Product[] = [];
+    let total: number;
+    do {
+      const response = await request<ProductListResponse & {
+        items: Array<EntityProduct & { sellerName: string }>;
+      }>(`/products?limit=100&offset=${products.length}`);
+      products.push(...response.items.map(mapProduct));
+      total = response.total;
+      if (response.items.length === 0) break;
+    } while (products.length < total);
+    return products;
   },
 
   async getProduct(slug: string): Promise<Product | undefined> {
@@ -230,6 +238,14 @@ export const liveClient = {
       method: 'POST',
       body: JSON.stringify({ productId: product.id, quantity }),
     });
+    return mapCart(response);
+  },
+
+  async updateCartItemQuantity(productId: string, quantity: number): Promise<Cart> {
+    const response = await request<{ cart: Parameters<typeof mapCart>[0]['cart'] }>(
+      `/cart/items/${encodeURIComponent(productId)}`,
+      { method: 'PUT', body: JSON.stringify({ quantity }) },
+    );
     return mapCart(response);
   },
 
@@ -275,8 +291,11 @@ export const liveClient = {
     return request<SellerPaymentStatus>('/seller/payments/status');
   },
 
-  async createSellerPaymentOnboarding(): Promise<SellerPaymentOnboarding> {
-    return request<SellerPaymentOnboarding>('/seller/payments/onboarding', { method: 'POST' });
+  async createSellerPaymentOnboarding(country?: SellerCountry): Promise<SellerPaymentOnboarding> {
+    return request<SellerPaymentOnboarding>('/seller/payments/onboarding', {
+      method: 'POST',
+      body: JSON.stringify({ country }),
+    });
   },
 
   async getSellerProducts(): Promise<Product[]> {

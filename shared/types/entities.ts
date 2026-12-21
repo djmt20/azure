@@ -37,6 +37,7 @@ export interface Seller {
 export interface Product {
   id: string;
   sellerId: string;
+  stripeProductId?: string;
   slug: string;
   name: string;
   description: string;

@@ -16,6 +16,10 @@ const openApiDocument = {
     '/products': { get: { summary: 'Search products', responses: { '200': { description: 'Product results' } } } },
     '/products/{slug}': { get: { summary: 'Get product detail', responses: { '200': { description: 'Product detail' }, '404': { description: 'Product not found' } } } },
     '/cart/items': { post: { summary: 'Add product to cart', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Cart updated' } } } },
+    '/cart/items/{productId}': {
+      put: { summary: 'Set cart item quantity', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Cart updated' }, '404': { description: 'Cart item not found' }, '422': { description: 'Quantity exceeds available inventory' } } },
+      delete: { summary: 'Remove product from cart', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Cart updated' } } },
+    },
     '/checkout': { post: { summary: 'Complete checkout', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Order created' }, '402': { description: 'Payment unavailable or declined' } } } },
     '/orders': { get: { summary: 'List shopper orders', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Order list' } } } },
     '/seller/orders': { get: { summary: 'List seller orders', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Seller order list' }, '403': { description: 'Seller profile required' } } } },

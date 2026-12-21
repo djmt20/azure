@@ -10,9 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@marketplace/shared": "*",
     "@fluentui/react-components": "^9.68.0",
     "@fluentui/react-icons": "^2.0.312",
+    "@marketplace/shared": "*",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.6.2"
@@ -23,6 +23,6 @@
     "@vitejs/plugin-react": "^4.7.0",
     "typescript": "~5.8.3",
     "vite": "^7.3.8",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   }
 }
