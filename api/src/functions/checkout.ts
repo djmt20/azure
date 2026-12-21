@@ -8,7 +8,7 @@ import { requireUser } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { validateBody, validateQuery } from '../middleware/validateRequest.js';
 import { getServices } from '../services/registry.js';
-import { getPlatformFeeRate, getPublicAppUrl, getStripeClient, stripeOperation } from '../services/payments.js';
+import { getPlatformFeeRate, getPublicAppUrl, getStripeClient, stripeOperation, stripeTaxOperation } from '../services/payments.js';
 
 interface CheckoutSessionRecord {
   id: string;
@@ -30,6 +30,9 @@ interface CheckoutSessionItem {
   unitPrice: number;
   quantity: number;
 }
+
+// Stripe's product tax code for shipping charges.
+const SHIPPING_TAX_CODE = 'txcd_92010001';
 
 function integrationIdentifier(): string {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz';
@@ -64,7 +67,34 @@ app.http('createCheckoutSession', {
       lines.push({ item, product, seller });
     }
 
-    const stripe = getStripeClient();
+    // A destination charge has exactly one connected account, even when the cart has several items.
+    const seller = lines[0].seller;
+    if (lines.some((line) => line.seller.id !== seller.id)) {
+      throw new PaymentRequiredError('Please purchase items from one seller at a time.');
+    }
+    if (!seller.stripeAccountId) {
+      throw new PaymentRequiredError('This seller has not completed Stripe payment setup.');
+    }
+    const stripeClient = getStripeClient();
+    const account = await stripeOperation(() => stripeClient.v2.core.accounts.retrieve(seller.stripeAccountId!, {
+      include: ['configuration.recipient'],
+    }));
+    if (account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status !== 'active') {
+      throw new PaymentRequiredError('This seller is not yet ready to receive payments.');
+    }
+    // Stripe Tax uses the customer's shipping address, so tax follows the delivery address
+    // collected here. An address it cannot resolve is rejected before any local records exist.
+    const { name, line1, line2, city, region, postalCode, country } = input.shippingAddress;
+    const customer = await stripeTaxOperation(() => stripeClient.customers.create({
+      email: user.email,
+      name,
+      shipping: {
+        name,
+        address: { line1, line2: line2 || undefined, city, state: region, postal_code: postalCode, country },
+      },
+      tax: { validate_location: 'immediately' },
+      metadata: { marketplace_user_id: user.id },
+    }));
     const localSessionId = randomUUID();
     const now = new Date().toISOString();
     await database.transaction(async (trx) => {
@@ -90,9 +120,12 @@ app.http('createCheckoutSession', {
       }
     });
 
-    const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
-    const shippingAmount = subtotal > 50 ? 0 : 6;
-    const taxAmount = Math.round(subtotal * 8) / 100;
+    const subtotalCents = lines.reduce(
+      (sum, line) => sum + Math.round(line.product.price * 100) * line.item.quantity,
+      0,
+    );
+    const shippingCents = subtotalCents > 5000 ? 0 : 600;
+    const platformFeeCents = Math.round(subtotalCents * getPlatformFeeRate());
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = lines.map(({ item, product }) => ({
       quantity: item.quantity,
       price_data: {
@@ -103,57 +136,54 @@ app.http('createCheckoutSession', {
           metadata: { marketplace_product_id: product.id, marketplace_seller_id: product.sellerId },
         },
         unit_amount: Math.round(product.price * 100),
+        tax_behavior: 'exclusive',
       },
     }));
-    if (shippingAmount > 0) {
+    if (shippingCents > 0) {
       lineItems.push({
         quantity: 1,
         price_data: {
           currency: 'usd',
-          product_data: { name: 'Shipping', description: 'Standard shipping', metadata: {} },
-          unit_amount: Math.round(shippingAmount * 100),
-        },
-      });
-    }
-    if (taxAmount > 0) {
-      lineItems.push({
-        quantity: 1,
-        price_data: {
-          currency: 'usd',
-          product_data: { name: 'Estimated tax', description: 'Checkout tax estimate', metadata: {} },
-          unit_amount: Math.round(taxAmount * 100),
+          product_data: { name: 'Shipping', description: 'Standard shipping', tax_code: SHIPPING_TAX_CODE, metadata: {} },
+          unit_amount: shippingCents,
+          tax_behavior: 'exclusive',
         },
       });
     }
 
     const appUrl = getPublicAppUrl();
-    const stripeSession = await stripeOperation(() => stripe.checkout.sessions.create({
+    // Transfer an exact amount to the seller. The platform keeps its fee plus the tax, which it must
+    // remit. (application_fee_amount would send the tax to the seller with the rest of the charge.)
+    const stripeSession = await stripeTaxOperation(() => stripeClient.checkout.sessions.create({
       mode: 'payment',
-      ui_mode: 'form',
-      customer_email: user.email,
+      customer: customer.id,
       client_reference_id: user.id,
       line_items: lineItems,
-      metadata: { marketplace_checkout_session_id: localSessionId },
+      metadata: { marketplace_checkout_session_id: localSessionId, charge_pattern: 'destination' },
       payment_intent_data: {
-        transfer_group: localSessionId,
+        transfer_data: {
+          destination: seller.stripeAccountId!,
+          amount: subtotalCents + shippingCents - platformFeeCents,
+        },
         metadata: { marketplace_checkout_session_id: localSessionId },
       },
       billing_address_collection: 'auto',
       phone_number_collection: { enabled: false },
-      automatic_tax: { enabled: false },
+      automatic_tax: { enabled: true, liability: { type: 'self' } },
       submit_type: 'auto',
-      return_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      integration_identifier: 'custom_embedded_web_0001',
+      success_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl}/checkout?checkout=cancelled`,
+      integration_identifier: integrationIdentifier(),
     }));
     await database.update<CheckoutSessionRecord>('checkoutSessions', localSessionId, {
       stripeSessionId: stripeSession.id,
     });
 
-    if (!stripeSession.client_secret) throw new PaymentRequiredError('Stripe did not return a checkout client secret');
+    if (!stripeSession.url) throw new PaymentRequiredError('Stripe did not return a hosted checkout URL');
     return {
       status: 201,
       jsonBody: {
-        client_secret: stripeSession.client_secret,
+        url: stripeSession.url,
         checkoutSessionId: localSessionId,
         platformFeeRate: getPlatformFeeRate(),
       },

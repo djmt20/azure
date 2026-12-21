@@ -72,6 +72,8 @@ export interface SellerPaymentStatus {
   connected: boolean;
   ready: boolean;
   status: string;
+  onboardingComplete?: boolean;
+  requirementsStatus?: string | null;
 }
 
 export interface SellerPaymentOnboarding {
@@ -110,7 +112,7 @@ export interface CheckoutInput {
 }
 
 export interface CheckoutSessionResult {
-  client_secret: string;
+  url: string;
   checkoutSessionId: string;
   platformFeeRate: number;
 }

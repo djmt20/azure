@@ -73,6 +73,12 @@ export function SellerDashboardPage() {
       }
       setError(reason instanceof Error ? reason.message : 'Your seller workspace could not be loaded.');
     });
+    if (new URLSearchParams(window.location.search).get('payments') === 'refresh') {
+      window.history.replaceState(null, '', window.location.pathname);
+      void api.createSellerPaymentOnboarding()
+        .then((onboarding) => window.location.assign(onboarding.url))
+        .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Stripe onboarding could not be restarted.'));
+    }
   }, []);
 
   const createSellerProfile = async (event: FormEvent) => {
@@ -219,8 +225,8 @@ export function SellerDashboardPage() {
 
         {error && <p role="alert" className="form-error">{error}</p>}
         {notice && <p role="status" className="seller-success">{notice}</p>}
-        {!isAdmin && paymentStatus && !paymentStatus.ready && <div className="seller-payment-banner"><div><strong>Connect Stripe to receive payouts</strong><p>Buyers can still purchase your products. Payments stay pending with the platform until your Stripe payout setup is complete.</p></div><Button appearance="primary" onClick={() => void connectSellerPayments()}>{paymentStatus.connected ? 'Continue Stripe setup' : 'Connect Stripe'}</Button></div>}
-        {!isAdmin && paymentStatus?.ready && <p role="status" className="seller-payment-ready">Stripe payouts are ready.</p>}
+        {!isAdmin && paymentStatus && (!paymentStatus.ready || paymentStatus.onboardingComplete === false) && <div className="seller-payment-banner"><div><strong>Stripe onboarding: {paymentStatus.connected ? paymentStatus.status : 'not started'}</strong><p>{paymentStatus.requirementsStatus ? `Requirements: ${paymentStatus.requirementsStatus.replaceAll('_', ' ')}.` : 'Complete onboarding to receive payments.'}</p></div><Button appearance="primary" onClick={() => void connectSellerPayments()}>{paymentStatus.connected ? 'Continue Stripe setup' : 'Onboard to collect payments'}</Button></div>}
+        {!isAdmin && paymentStatus?.ready && paymentStatus.onboardingComplete !== false && <p role="status" className="seller-payment-ready">Stripe onboarding complete. Payments are ready.</p>}
 
         <div className="metric-grid">
           <div className="metric-card"><Text className="muted">Live products</Text><strong>{products.length}</strong></div>

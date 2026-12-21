@@ -1,6 +1,6 @@
 import { app } from '@azure/functions';
 import { emptyQuerySchema } from '../../../shared/schemas/validation.js';
-import type { Seller, User } from '../../../shared/types/entities.js';
+import type { Seller } from '../../../shared/types/entities.js';
 import { ForbiddenError } from '../errors/errorTypes.js';
 import { requireUser } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
@@ -26,15 +26,18 @@ app.http('sellerPaymentStatus', {
       return { status: 200, jsonBody: { connected: false, ready: false, status: 'not_started' } };
     }
     const account = await stripeOperation(() => getStripeClient().v2.core.accounts.retrieve(seller.stripeAccountId!, {
-      include: ['configuration.recipient'],
+      include: ['configuration.recipient', 'requirements'],
     }));
     const transferCapability = account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers;
+    const requirementsStatus = account.requirements?.summary?.minimum_deadline?.status;
     return {
       status: 200,
       jsonBody: {
         connected: true,
         ready: transferCapability?.status === 'active',
         status: transferCapability?.status ?? 'pending',
+        requirementsStatus: requirementsStatus ?? null,
+        onboardingComplete: requirementsStatus !== 'currently_due' && requirementsStatus !== 'past_due',
       },
     };
   }),
@@ -54,18 +57,27 @@ app.http('createSellerPaymentOnboarding', {
 
     let accountId = seller.stripeAccountId;
     if (!accountId) {
+      // The idempotency key prevents a retry from creating a second account for this seller.
+      // Change its suffix whenever the request body changes: Stripe rejects a reused key with new parameters.
       const account = await stripeOperation(() => getStripeClient().v2.core.accounts.create({
         contact_email: user.email,
         display_name: seller.displayName,
+        identity: { country: 'us' },
         dashboard: 'express',
         defaults: {
-          currency: 'usd',
           responsibilities: {
             fees_collector: 'application',
             losses_collector: 'application',
           },
         },
         configuration: {
+          // Sellers only receive transfers, but Stripe rejects stripe_transfers for this platform
+          // unless card_payments is requested too.
+          merchant: {
+            capabilities: {
+              card_payments: { requested: true },
+            },
+          },
           recipient: {
             capabilities: {
               stripe_balance: {
@@ -74,11 +86,7 @@ app.http('createSellerPaymentOnboarding', {
             },
           },
         },
-        metadata: {
-          marketplace_seller_id: seller.id,
-          marketplace_user_id: (user as User).id,
-        },
-      }));
+      }, { idempotencyKey: `seller-account-${seller.id}-merchant` }));
       accountId = account.id;
       await database.update<Seller>('sellers', seller.id, { stripeAccountId: accountId });
     }
@@ -90,8 +98,7 @@ app.http('createSellerPaymentOnboarding', {
         type: 'account_onboarding',
         account_onboarding: {
           refresh_url: `${appUrl}/seller/dashboard?payments=refresh`,
-          return_url: `${appUrl}/seller/dashboard?payments=complete`,
-          collection_options: { fields: 'eventually_due' },
+          return_url: `${appUrl}/seller/dashboard?payments=complete&accountId=${encodeURIComponent(accountId)}`,
         },
       },
     }));

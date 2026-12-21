@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSellerSchema, productSearchSchema, registerSchema } from '../../shared/schemas/validation.js';
+import { createSellerSchema, productSearchSchema, registerSchema, updateCartItemSchema } from '../../shared/schemas/validation.js';
 
 describe('shared request schemas', () => {
   it('normalizes email and applies seller defaults', () => {
@@ -22,5 +22,11 @@ describe('shared request schemas', () => {
     }).success).toBe(false);
     expect(productSearchSchema.safeParse({ limit: '1000' }).success).toBe(false);
     expect(productSearchSchema.parse({}).limit).toBe(20);
+  });
+
+  it('accepts cart quantities from 1 to 99 only', () => {
+    expect(updateCartItemSchema.parse({ quantity: 3 }).quantity).toBe(3);
+    expect(updateCartItemSchema.safeParse({ quantity: 0 }).success).toBe(false);
+    expect(updateCartItemSchema.safeParse({ quantity: 100 }).success).toBe(false);
   });
 });
