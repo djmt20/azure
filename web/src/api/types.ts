@@ -76,6 +76,8 @@ export interface SellerPaymentStatus {
   requirementsStatus?: string | null;
 }
 
+export type SellerCountry = 'CA' | 'US';
+
 export interface SellerPaymentOnboarding {
   url: string;
   accountId: string;

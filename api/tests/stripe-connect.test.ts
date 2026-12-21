@@ -75,22 +75,36 @@ describe('Stripe Connect integration', () => {
     mocks.checkoutCreate.mockResolvedValue({ id: 'cs_test', url: 'https://checkout.stripe.test/session' });
   });
 
-  it('creates a recipient account and persists its mapping', async () => {
+  it.each([['CA', 'ca'], ['US', 'us']])('creates a recipient account in %s and persists its mapping', async (country, stripeCountry) => {
     await database.update('sellers', sellerId, { stripeAccountId: undefined });
     mocks.accountCreate.mockResolvedValue({ id: 'acct_new' });
     mocks.linkCreate.mockResolvedValue({ url: 'https://connect.stripe.test/link' });
-    const response = await invoke('createSellerPaymentOnboarding');
+    const response = await invoke('createSellerPaymentOnboarding', { country });
     expect(response.status).toBe(200);
     expect(mocks.accountCreate).toHaveBeenCalledWith(expect.objectContaining({
-      display_name: 'Maker', contact_email: 'seller@example.test', identity: { country: 'us' }, dashboard: 'express',
+      display_name: 'Maker', contact_email: 'seller@example.test', identity: { country: stripeCountry }, dashboard: 'express',
       configuration: {
         merchant: { capabilities: { card_payments: { requested: true } } },
         recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } },
       },
-    }), expect.objectContaining({ idempotencyKey: `seller-account-${sellerId}-merchant` }));
+    }), expect.objectContaining({ idempotencyKey: `seller-account-${sellerId}-merchant-${country}` }));
     expect(mocks.accountCreate.mock.calls[0][0]).not.toHaveProperty('type');
     expect(await database.findById('sellers', sellerId)).toMatchObject({ stripeAccountId: 'acct_new' });
     expect(mocks.linkCreate).toHaveBeenCalledWith(expect.objectContaining({ account: 'acct_new' }));
+  });
+
+  it('requires a supported country before creating an account', async () => {
+    await database.update('sellers', sellerId, { stripeAccountId: undefined });
+    expect((await invoke('createSellerPaymentOnboarding', {})).status).toBe(422);
+    expect((await invoke('createSellerPaymentOnboarding', { country: 'FR' })).status).toBe(422);
+    expect(mocks.accountCreate).not.toHaveBeenCalled();
+  });
+
+  it('continues onboarding an existing account without asking for a country', async () => {
+    mocks.linkCreate.mockResolvedValue({ url: 'https://connect.stripe.test/link' });
+    expect((await invoke('createSellerPaymentOnboarding', {})).status).toBe(200);
+    expect(mocks.accountCreate).not.toHaveBeenCalled();
+    expect(mocks.linkCreate).toHaveBeenCalledWith(expect.objectContaining({ account: 'acct_seller' }));
   });
 
   it('retrieves onboarding requirements directly from Stripe', async () => {

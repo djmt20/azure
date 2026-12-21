@@ -11,7 +11,7 @@ import {
 } from '@fluentui/react-icons';
 import { ApiError } from '../api/client';
 import { api } from '../api/index';
-import type { CreateSellerInput, Product, SellerDashboardData, SellerPaymentStatus, SellerProductInput } from '../api/types';
+import type { CreateSellerInput, Product, SellerDashboardData, SellerCountry, SellerPaymentStatus, SellerProductInput } from '../api/types';
 
 type DashboardView = 'overview' | 'listings' | 'orders';
 
@@ -33,6 +33,7 @@ export function SellerDashboardPage() {
   const [dashboard, setDashboard] = useState<SellerDashboardData>();
   const [products, setProducts] = useState<Product[]>([]);
   const [paymentStatus, setPaymentStatus] = useState<SellerPaymentStatus>();
+  const [country, setCountry] = useState<SellerCountry | ''>('');
   const [view, setView] = useState<DashboardView>('listings');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<SellerProductInput>(emptyProduct);
@@ -103,8 +104,12 @@ export function SellerDashboardPage() {
 
   const connectSellerPayments = async () => {
     setError('');
+    if (!paymentStatus?.connected && !country) {
+      setError('Choose the country where your business is based.');
+      return;
+    }
     try {
-      const onboarding = await api.createSellerPaymentOnboarding();
+      const onboarding = await api.createSellerPaymentOnboarding(country || undefined);
       window.location.assign(onboarding.url);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Stripe onboarding could not be started.');
@@ -225,7 +230,7 @@ export function SellerDashboardPage() {
 
         {error && <p role="alert" className="form-error">{error}</p>}
         {notice && <p role="status" className="seller-success">{notice}</p>}
-        {!isAdmin && paymentStatus && (!paymentStatus.ready || paymentStatus.onboardingComplete === false) && <div className="seller-payment-banner"><div><strong>Stripe onboarding: {paymentStatus.connected ? paymentStatus.status : 'not started'}</strong><p>{paymentStatus.requirementsStatus ? `Requirements: ${paymentStatus.requirementsStatus.replaceAll('_', ' ')}.` : 'Complete onboarding to receive payments.'}</p></div><Button appearance="primary" onClick={() => void connectSellerPayments()}>{paymentStatus.connected ? 'Continue Stripe setup' : 'Onboard to collect payments'}</Button></div>}
+        {!isAdmin && paymentStatus && (!paymentStatus.ready || paymentStatus.onboardingComplete === false) && <div className="seller-payment-banner"><div><strong>Stripe onboarding: {paymentStatus.connected ? paymentStatus.status : 'not started'}</strong><p>{paymentStatus.requirementsStatus ? `Requirements: ${paymentStatus.requirementsStatus.replaceAll('_', ' ')}.` : 'Complete onboarding to receive payments.'}</p></div>{!paymentStatus.connected && <label className="seller-country">Business country<select value={country} onChange={(event) => setCountry(event.target.value as SellerCountry | '')}><option value="" disabled>Choose country</option><option value="CA">Canada</option><option value="US">United States</option></select><small className="seller-field-help">This can’t be changed later.</small></label>}<Button appearance="primary" onClick={() => void connectSellerPayments()}>{paymentStatus.connected ? 'Continue Stripe setup' : 'Onboard to collect payments'}</Button></div>}
         {!isAdmin && paymentStatus?.ready && paymentStatus.onboardingComplete !== false && <p role="status" className="seller-payment-ready">Stripe onboarding complete. Payments are ready.</p>}
 
         <div className="metric-grid">

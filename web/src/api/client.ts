@@ -22,6 +22,7 @@ import type {
   MarketplaceUser,
   Product,
   SellerDashboardData,
+  SellerCountry,
   SellerPaymentOnboarding,
   SellerPaymentStatus,
   SellerProductInput,
@@ -290,8 +291,11 @@ export const liveClient = {
     return request<SellerPaymentStatus>('/seller/payments/status');
   },
 
-  async createSellerPaymentOnboarding(): Promise<SellerPaymentOnboarding> {
-    return request<SellerPaymentOnboarding>('/seller/payments/onboarding', { method: 'POST' });
+  async createSellerPaymentOnboarding(country?: SellerCountry): Promise<SellerPaymentOnboarding> {
+    return request<SellerPaymentOnboarding>('/seller/payments/onboarding', {
+      method: 'POST',
+      body: JSON.stringify({ country }),
+    });
   },
 
   async getSellerProducts(): Promise<Product[]> {

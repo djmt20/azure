@@ -95,7 +95,7 @@ Checkout calculates tax with [Stripe Tax](https://docs.stripe.com/tax/set-up) fr
 2. Add a registration for every jurisdiction where the platform must collect. **Stripe collects no tax, and reports no error, where there is no active registration.**
 3. If `STRIPE_SECRET_KEY` is a restricted key, allow it to write Customers as well as Checkout Sessions.
 
-Run the migration after updating. Sellers can create a profile, select **Onboard to collect payments**, and add platform-level products once their Stripe account has been created. The storefront lists products from every seller; each checkout can contain products from only one seller and requires that seller's transfer capability to be active.
+Run the migration after updating. Sellers can create a profile, choose their business country (Canada or the United States, which cannot be changed later), select **Onboard to collect payments**, and add platform-level products once their Stripe account has been created. The storefront lists products from every seller; each checkout can contain products from only one seller and requires that seller's transfer capability to be active.
 
 Configure two Stripe webhook destinations and keep their signing secrets separate:
 
@@ -105,9 +105,11 @@ Configure two Stripe webhook destinations and keep their signing secrets separat
 For local testing, run separate Stripe CLI listeners and use the signing secret printed by each listener for its corresponding setting:
 
 ```bash
-stripe listen --events 'checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed' --forward-to localhost:5173/api/stripe/webhook
-stripe listen --events 'v2.core.account[requirements].updated,v2.core.account[configuration.recipient].capability_status_updated' --forward-to localhost:5173/api/stripe/connect-webhook
+stripe listen --events 'checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed' --forward-to http://127.0.0.1:7071/api/stripe/webhook
+stripe listen --events 'v2.core.account[requirements].updated,v2.core.account[configuration.recipient].capability_status_updated' --forward-to http://127.0.0.1:7071/api/stripe/connect-webhook
 ```
+
+Forward straight to the API, changing `7071` if yours uses another port. Vite sends `/api` to the live site unless `VITE_API_PROXY_TARGET` is set, so do not forward webhooks through it.
 
 For local development set `VITE_API_PROXY_TARGET=http://localhost:7071` when starting Vite. Existing products without Stripe product IDs remain in the local catalog; newly created listings are also created on the platform Stripe account. Account requirements and transfer readiness are fetched from Stripe, not stored locally.
 

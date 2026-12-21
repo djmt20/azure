@@ -1,10 +1,10 @@
 import { app } from '@azure/functions';
-import { emptyQuerySchema } from '../../../shared/schemas/validation.js';
+import { emptyQuerySchema, sellerOnboardingSchema } from '../../../shared/schemas/validation.js';
 import type { Seller } from '../../../shared/types/entities.js';
-import { ForbiddenError } from '../errors/errorTypes.js';
+import { ForbiddenError, ValidationError } from '../errors/errorTypes.js';
 import { requireUser } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
-import { validateQuery } from '../middleware/validateRequest.js';
+import { validateBody, validateQuery } from '../middleware/validateRequest.js';
 import { getServices } from '../services/registry.js';
 import { findSellerForUser } from '../services/marketplace.js';
 import { getPublicAppUrl, getStripeClient, stripeOperation } from '../services/payments.js';
@@ -52,17 +52,20 @@ app.http('createSellerPaymentOnboarding', {
     const { auth, database } = getServices();
     const user = requireUser(request, auth);
     if (user.role === 'admin') throw new ForbiddenError('Admin accounts cannot create seller Stripe accounts');
+    const { country } = await validateBody(request, sellerOnboardingSchema);
     const seller = await findSellerForUser(database, user);
     if (!seller) throw new ForbiddenError('A seller profile is required');
 
     let accountId = seller.stripeAccountId;
     if (!accountId) {
+      // Stripe does not let an account change country later, so never assume one.
+      if (!country) throw new ValidationError('Choose the country where your business is based.');
       // The idempotency key prevents a retry from creating a second account for this seller.
       // Change its suffix whenever the request body changes: Stripe rejects a reused key with new parameters.
       const account = await stripeOperation(() => getStripeClient().v2.core.accounts.create({
         contact_email: user.email,
         display_name: seller.displayName,
-        identity: { country: 'us' },
+        identity: { country: country.toLowerCase() },
         dashboard: 'express',
         defaults: {
           responsibilities: {
@@ -86,7 +89,7 @@ app.http('createSellerPaymentOnboarding', {
             },
           },
         },
-      }, { idempotencyKey: `seller-account-${seller.id}-merchant` }));
+      }, { idempotencyKey: `seller-account-${seller.id}-merchant-${country}` }));
       accountId = account.id;
       await database.update<Seller>('sellers', seller.id, { stripeAccountId: accountId });
     }

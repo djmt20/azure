@@ -75,6 +75,9 @@ export const updateOrderSchema = z.object({
 }).strict();
 
 export const orderIdParamsSchema = z.object({ id: z.string().uuid() });
+export const sellerOnboardingSchema = z.object({
+  country: z.enum(['CA', 'US']).optional(),
+}).strict();
 export const emptyQuerySchema = z.object({}).strict();
 
 export type RegisterInput = z.infer<typeof registerSchema>;
@@ -84,4 +87,5 @@ export type ProductSearchInput = z.infer<typeof productSearchSchema>;
 export type AddCartItemInput = z.infer<typeof addCartItemSchema>;
 export type UpdateCartItemInput = z.infer<typeof updateCartItemSchema>;
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
+export type SellerOnboardingInput = z.infer<typeof sellerOnboardingSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderSchema>;
