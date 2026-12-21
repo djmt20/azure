@@ -8,6 +8,7 @@ import { validateParams, validateQuery } from '../middleware/validateRequest.js'
 import type { IDatabaseService } from '../services/database.js';
 import { findSellerForUser } from '../services/marketplace.js';
 import { getStripeClient } from '../services/payments.js';
+import { emailRefundApproved, emailRefundDeclined, emailRefundRequested } from '../services/refundEmails.js';
 import { refundOrder } from '../services/refunds.js';
 import { getServices } from '../services/registry.js';
 
@@ -33,13 +34,15 @@ app.http('refundSellerOrder', {
   handler: httpHandler(async (request) => {
     const { order, isAdmin, database } = await findOrder(request);
     if (isAdmin) {
-      return { status: 200, jsonBody: { order: await refundOrder({ database, stripe: getStripeClient(), order }) } };
+      const refunded = await refundOrder({ database, stripe: getStripeClient(), order });
+      if (order.paymentStatus !== 'refunded') await emailRefundApproved(database, refunded);
+      return { status: 200, jsonBody: { order: refunded } };
     }
     if (order.paymentStatus !== 'paid') throw new ConflictError('This order can no longer be refunded, or its refund is already under way');
     if (!order.stripePaymentIntentId) throw new ConflictError('This order has no Stripe payment to refund');
-    const requested = order.refundRequestedAt
-      ? order
-      : await database.update<Order>('orders', order.id, { refundRequestedAt: new Date().toISOString() });
+    if (order.refundRequestedAt) return { status: 202, jsonBody: { order } };
+    const requested = await database.update<Order>('orders', order.id, { refundRequestedAt: new Date().toISOString() });
+    await emailRefundRequested(database, order);
     return { status: 202, jsonBody: { order: requested } };
   }),
 });
@@ -50,11 +53,12 @@ app.http('cancelRefundRequest', {
   authLevel: 'anonymous',
   route: 'seller/orders/{id}/refund',
   handler: httpHandler(async (request) => {
-    const { order, database } = await findOrder(request);
+    const { order, isAdmin, database } = await findOrder(request);
     if (order.paymentStatus !== 'paid' || !order.refundRequestedAt) {
       throw new ConflictError('This order has no refund request waiting');
     }
     const updated = await database.update<Order>('orders', order.id, { refundRequestedAt: undefined });
+    if (isAdmin) await emailRefundDeclined(database, order);
     return { status: 200, jsonBody: { order: updated } };
   }),
 });

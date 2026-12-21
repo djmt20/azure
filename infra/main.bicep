@@ -121,6 +121,19 @@ module rbac './modules/rbac.bicep' = {
   }
 }
 
+module email './modules/email.bicep' = {
+  name: 'email'
+  scope: rg
+  params: {
+    resourcePrefix: resourcePrefix
+    tags: tags
+    functionAppPrincipalId: functionApp.outputs.principalId
+  }
+}
+
 output resourceGroupName string = rg.name
 output staticWebAppEndpoint string = staticWebApp.outputs.endpoint
 output functionAppEndpoint string = functionApp.outputs.endpoint
+// Set these on the function app as EMAIL_ENDPOINT and EMAIL_FROM
+output emailEndpoint string = email.outputs.endpoint
+output emailFrom string = email.outputs.from
