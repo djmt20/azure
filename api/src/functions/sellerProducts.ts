@@ -13,6 +13,7 @@ import { validateBody, validateParams, validateQuery } from '../middleware/valid
 import { getServices } from '../services/registry.js';
 import { findSellerForUser } from '../services/marketplace.js';
 import { getStripeClient, stripeOperation } from '../services/payments.js';
+import { frenchDescription } from '../services/translation.js';
 
 async function requireSeller(request: Parameters<typeof requireUser>[0]) {
   const { auth, database } = getServices();
@@ -65,6 +66,7 @@ app.http('createSellerProduct', {
       sellerId: seller.id,
       stripeProductId: stripeProduct.id,
       ...input,
+      descriptionFr: await frenchDescription(input.description),
       imageUrl: input.imageUrl || undefined,
       isActive: true,
       createdAt: now,
@@ -102,8 +104,10 @@ app.http('updateSellerProduct', {
         name: input.name, description: input.description, ...(defaultPrice ? { default_price: defaultPrice } : {}),
       }));
     }
+    const sameDescription = product.description === input.description && product.descriptionFr;
     const updated = await database.update<Product>('products', id, {
       ...input,
+      descriptionFr: sameDescription ? product.descriptionFr : await frenchDescription(input.description),
       imageUrl: input.imageUrl || undefined,
     });
     return { status: 200, jsonBody: { product: updated } };

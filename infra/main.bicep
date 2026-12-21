@@ -7,6 +7,10 @@ param environmentName string
 @minLength(1)
 param location string
 
+@description('Existing Azure AI resource that translates product descriptions. Leave empty to go without.')
+param aiAccountName string = ''
+param aiResourceGroup string = 'rg-marketplace-prod-5486'
+
 param postgresLocation string = 'centralus'
 
 param staticWebAppLocation string = 'westus2'
@@ -131,9 +135,21 @@ module email './modules/email.bicep' = {
   }
 }
 
+module translation 'modules/translation.bicep' = if (!empty(aiAccountName)) {
+  name: 'translation'
+  scope: resourceGroup(aiResourceGroup)
+  params: {
+    accountName: aiAccountName
+    functionAppPrincipalId: functionApp.outputs.principalId
+  }
+}
+
 output resourceGroupName string = rg.name
 output staticWebAppEndpoint string = staticWebApp.outputs.endpoint
 output functionAppEndpoint string = functionApp.outputs.endpoint
 // Set these on the function app as EMAIL_ENDPOINT and EMAIL_FROM
 output emailEndpoint string = email.outputs.endpoint
 output emailFrom string = email.outputs.from
+// Set these on the function app as TRANSLATION_ENDPOINT and TRANSLATION_DEPLOYMENT
+output translationEndpoint string = translation.?outputs.endpoint ?? ''
+output translationDeployment string = translation.?outputs.deployment ?? ''

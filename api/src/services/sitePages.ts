@@ -84,7 +84,7 @@ const page = (language: Language, content: string) =>
 export function productPage(template: string, site: string, language: Language, listing: ListedProduct, others: ListedProduct[]): string {
   const { product, seller, findable } = listing;
   const text = words[language];
-  const description = product.description ?? '';
+  const description = (language === 'fr' && product.descriptionFr) || (product.description ?? '');
   const image = /^https?:\/\//.test(product.imageUrl ?? '') ? product.imageUrl : undefined;
   const available = product.inventory > 0;
   const pages = addresses(site, productPath(product));

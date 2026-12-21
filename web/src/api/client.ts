@@ -118,6 +118,7 @@ function mapProduct(
     imageAlt: product.name,
     category: product.category,
     description: product.description,
+    descriptionFr: product.descriptionFr ?? undefined,
     inventory: product.inventory,
   };
 }

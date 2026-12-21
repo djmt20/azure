@@ -47,6 +47,8 @@ export interface Product {
   slug: string;
   name: string;
   description: string;
+  /** Translated by the API. Empty until then, or when there is no description. */
+  descriptionFr?: string | null;
   category: string;
   price: number;
   inventory: number;
