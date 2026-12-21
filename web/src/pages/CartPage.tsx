@@ -6,6 +6,7 @@ import { api } from '../api/index';
 import type { Cart } from '../api/types';
 import { ShippingRows } from '../components/ShippingRows';
 import { useI18n } from '../i18n';
+import { PageLoading } from '../components/PageLoading';
 import { FREE_OVER, PER_SELLER, shippingBySeller, shippingTotal } from '../shipping';
 
 export function CartPage() {
@@ -37,7 +38,7 @@ export function CartPage() {
 
   if (!cart) return (
     <main className="page-shell narrow-shell">
-      <p role={error ? 'alert' : undefined}>{error || t.cart.loading}</p>
+      {error ? <p role="alert">{error}</p> : <PageLoading label={t.cart.loading} />}
       {error && <Button appearance="primary" onClick={() => navigate('/login')}>{t.cart.signIn}</Button>}
     </main>
   );

@@ -13,6 +13,7 @@ import { ApiError } from '../api/client';
 import { api } from '../api/index';
 import type { CreateSellerInput, Product, SellerDashboardData, SellerCountry, SellerOrder, SellerPaymentStatus, SellerProductInput } from '../api/types';
 import { useI18n } from '../i18n';
+import { PageLoading } from '../components/PageLoading';
 import { deliveryCountries } from '../regions';
 
 type DashboardView = 'overview' | 'listings' | 'orders';
@@ -48,6 +49,7 @@ export function SellerDashboardPage() {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [refundingId, setRefundingId] = useState<string | null>(null);
+  const [openingStripe, setOpeningStripe] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [profileMissing, setProfileMissing] = useState(false);
@@ -83,10 +85,18 @@ export function SellerDashboardPage() {
     });
     if (new URLSearchParams(window.location.search).get('payments') === 'refresh') {
       window.history.replaceState(null, '', window.location.pathname);
+      setOpeningStripe(true);
       void api.createSellerPaymentOnboarding()
         .then((onboarding) => window.location.assign(onboarding.url))
-        .catch((reason: unknown) => setError(errorText(reason, t.seller.stripeRestartFailed)));
+        .catch((reason: unknown) => {
+          setOpeningStripe(false);
+          setError(errorText(reason, t.seller.stripeRestartFailed));
+        });
     }
+    // The browser's Back button can bring this page back exactly as it was left.
+    const comeBack = (event: PageTransitionEvent) => { if (event.persisted) setOpeningStripe(false); };
+    window.addEventListener('pageshow', comeBack);
+    return () => window.removeEventListener('pageshow', comeBack);
   }, []);
 
   const createSellerProfile = async (event: FormEvent) => {
@@ -115,10 +125,13 @@ export function SellerDashboardPage() {
       setError(t.seller.countryMissing);
       return;
     }
+    // Stays on after success, because Stripe's page takes a moment to replace this one.
+    setOpeningStripe(true);
     try {
       const onboarding = await api.createSellerPaymentOnboarding(country || undefined);
       window.location.assign(onboarding.url);
     } catch (reason) {
+      setOpeningStripe(false);
       setError(errorText(reason, t.seller.stripeFailed));
     }
   };
@@ -287,7 +300,7 @@ export function SellerDashboardPage() {
         </form>
       </section></main>;
     }
-    return <main className="page-shell"><p role={error ? 'alert' : undefined}>{error || t.seller.loading}</p></main>;
+    return <main className="page-shell">{error ? <p role="alert">{error}</p> : <PageLoading label={openingStripe ? t.seller.openingStripe : t.seller.loading} />}</main>;
   }
 
   return (
@@ -313,7 +326,7 @@ export function SellerDashboardPage() {
 
         {error && <p role="alert" className="form-error">{error}</p>}
         {notice && <p role="status" className="seller-success">{notice}</p>}
-        {!isAdmin && paymentStatus && (!paymentStatus.ready || paymentStatus.onboardingComplete === false) && <div className="seller-payment-banner"><div><strong>{t.seller.onboarding(t.seller.paymentStatus[paymentStatus.connected ? paymentStatus.status : 'not_started'] ?? paymentStatus.status)}</strong><p>{paymentStatus.requirementsStatus ? t.seller.requirements(t.seller.requirementStatus[paymentStatus.requirementsStatus] ?? paymentStatus.requirementsStatus.replaceAll('_', ' ')) : t.seller.finishOnboarding}</p></div>{!paymentStatus.connected && <label className="seller-country">{t.seller.businessCountry}<select value={country} onChange={(event) => setCountry(event.target.value as SellerCountry | '')}><option value="" disabled>{t.seller.chooseCountry}</option>{Object.entries(deliveryCountries).map(([code, { name }]) => <option key={code} value={code}>{name[language]}</option>)}</select><small className="seller-field-help">{t.seller.countryFixed}</small></label>}<Button appearance="primary" onClick={() => void connectSellerPayments()}>{paymentStatus.connected ? t.seller.continueStripe : t.seller.startStripe}</Button></div>}
+        {!isAdmin && paymentStatus && (!paymentStatus.ready || paymentStatus.onboardingComplete === false) && <div className="seller-payment-banner"><div><strong>{t.seller.onboarding(t.seller.paymentStatus[paymentStatus.connected ? paymentStatus.status : 'not_started'] ?? paymentStatus.status)}</strong><p>{paymentStatus.requirementsStatus ? t.seller.requirements(t.seller.requirementStatus[paymentStatus.requirementsStatus] ?? paymentStatus.requirementsStatus.replaceAll('_', ' ')) : t.seller.finishOnboarding}</p></div>{!paymentStatus.connected && <label className="seller-country">{t.seller.businessCountry}<select value={country} disabled={openingStripe} onChange={(event) => setCountry(event.target.value as SellerCountry | '')}><option value="" disabled>{t.seller.chooseCountry}</option>{Object.entries(deliveryCountries).map(([code, { name }]) => <option key={code} value={code}>{name[language]}</option>)}</select><small className="seller-field-help">{t.seller.countryFixed}</small></label>}<Button appearance="primary" disabledFocusable={openingStripe} icon={openingStripe ? <span className="page-spinner button-spinner" aria-hidden="true" /> : undefined} onClick={() => void connectSellerPayments()}>{openingStripe ? t.seller.openingStripe : paymentStatus.connected ? t.seller.continueStripe : t.seller.startStripe}</Button><span className="sr-only" role="status">{openingStripe ? t.seller.openingStripe : ''}</span></div>}
         {!isAdmin && paymentStatus?.ready && paymentStatus.onboardingComplete !== false && <p role="status" className="seller-payment-ready">{t.seller.paymentsReady}</p>}
 
         {refundRequests > 0 && <div className="seller-payment-banner"><strong>{t.seller.waiting(refundRequests)}</strong>{view !== 'orders' && <Button appearance="primary" onClick={() => setView('orders')}>{t.seller.review}</Button>}</div>}

@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/index';
 import type { Product } from '../api/types';
 import { describePage, useI18n } from '../i18n';
+import { PageLoading } from '../components/PageLoading';
 import { FREE_OVER, PER_SELLER } from '../shipping';
 
 interface ProductPageProps {
@@ -31,7 +32,7 @@ export function ProductPage({ onAdd }: ProductPageProps) {
     return () => describePage();
   }, [product, language]);
 
-  if (!product) return <main className="page-shell"><p role={error ? 'alert' : undefined}>{error || t.product.loading}</p></main>;
+  if (!product) return <main className="page-shell">{error ? <p role="alert">{error}</p> : <PageLoading label={t.product.loading} />}</main>;
   return (
     <main className="page-shell product-page">
       <Link to="/" className="back-link">{t.product.back}</Link>

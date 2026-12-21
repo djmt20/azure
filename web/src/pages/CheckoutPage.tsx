@@ -6,6 +6,7 @@ import { api } from '../api/index';
 import type { Cart, ShippingAddress } from '../api/types';
 import { ShippingRows } from '../components/ShippingRows';
 import { useI18n } from '../i18n';
+import { PageLoading } from '../components/PageLoading';
 import { shippingBySeller, shippingTotal } from '../shipping';
 import { deliveryCountries, regionOptions, type DeliveryCountry } from '../regions';
 
@@ -76,7 +77,8 @@ export function CheckoutPage() {
     return <main className="page-shell narrow-shell checkout-success"><span className="eyebrow">{t.checkout.doneEyebrow}</span><h1>{t.checkout.doneTitle}</h1><p>{t.checkout.doneText}</p><div className="checkout-success-actions"><Button appearance="primary" onClick={() => navigate('/orders')}>{t.checkout.viewPurchases}</Button><Link className="text-link" to="/">{t.checkout.keepShopping}</Link></div></main>;
   }
 
-  if (loading) return <main className="page-shell narrow-shell"><p>{t.checkout.loading}</p></main>;
+  if (loading) return <main className="page-shell narrow-shell"><PageLoading label={t.checkout.loading} /></main>;
+  if (!cart && error) return <main className="page-shell narrow-shell"><p role="alert">{error}</p><Link className="text-link" to="/">{t.checkout.emptyLink}</Link></main>;
   if (!cart || cart.items.length === 0) return <main className="page-shell narrow-shell"><h1>{t.checkout.empty}</h1><Link className="text-link" to="/">{t.checkout.emptyLink}</Link></main>;
 
   return (

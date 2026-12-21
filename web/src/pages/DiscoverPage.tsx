@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/index';
 import type { Product } from '../api/types';
 import { useI18n } from '../i18n';
+import { PageLoading } from '../components/PageLoading';
 import { ProductCard } from '../components/ProductCard';
 
 interface DiscoverPageProps {
@@ -14,13 +15,14 @@ interface DiscoverPageProps {
 export function DiscoverPage({ onAdd }: DiscoverPageProps) {
   const { t, errorText } = useI18n();
   const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [categorySearch, setCategorySearch] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
     void api.getProducts().then(setProducts).catch((reason: unknown) => {
       setError(errorText(reason, t.discover.loadFailed));
-    });
+    }).finally(() => setLoading(false));
   }, []);
 
   const categories = [...new Set(products.map((product) => product.category))].sort();
@@ -63,14 +65,15 @@ export function DiscoverPage({ onAdd }: DiscoverPageProps) {
                 {categories.map((category) => <option key={category} value={category}>{category}</option>)}
               </select>
             </label>
-            <Text className="muted">{t.discover.count(filteredProducts.length)}</Text>
+            {!loading && <Text className="muted">{t.discover.count(filteredProducts.length)}</Text>}
           </div>
         </div>
         <div className="product-grid">
           {filteredProducts.map((product) => <ProductCard key={product.id} product={product} onAdd={onAdd} />)}
         </div>
         {error && <p role="alert" className="form-error">{error}</p>}
-        {!error && filteredProducts.length === 0 && (
+        {loading && <PageLoading label={t.discover.loading} />}
+        {!loading && !error && filteredProducts.length === 0 && (
           <p className="no-orders">
             {products.length === 0
               ? t.discover.none
