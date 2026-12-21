@@ -37,6 +37,9 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .brand-mark { width: 38px; height: 38px; display: inline-grid; place-items: center; border-radius: 50%; color: #fff8ef; background: radial-gradient(circle at 30% 25%, #d06a45, var(--brand) 55%, var(--brand-deep)); box-shadow: inset 0 0 0 2px rgb(255 240 220 / 35%), 0 3px 10px rgb(180 74 47 / 30%); font-family: var(--serif); font-size: 13px; font-weight: 700; letter-spacing: .02em; }
 .brand-amp { color: var(--brand); font-family: var(--serif); font-style: italic; font-weight: 500; }
 .header-actions { display: flex; align-items: center; gap: 8px; }
+.cart-icon { position: relative; display: inline-flex; }
+.header-actions .fui-Button:has(.cart-count) { overflow: visible; }
+.cart-count { position: absolute; top: -7px; right: -9px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--brand); color: #fff8ef; box-shadow: 0 0 0 2px var(--raised); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .avatar-button, .maker-avatar { width: 36px; height: 36px; border: 0; border-radius: 50%; display: inline-grid; place-items: center; background: var(--honey); color: #6b4a2a; font-weight: 750; cursor: pointer; }
 .primary-nav { min-height: 53px; display: flex; align-items: center; gap: 8px; padding: 0 max(5vw, calc((100vw - 1300px) / 2)); border-bottom: 1px solid var(--hairline); background: rgb(255 252 247 / 70%); }
 .nav-link { padding: 8px 14px; border-radius: 999px; color: var(--muted); font-weight: 650; transition: background .15s ease, color .15s ease; }
