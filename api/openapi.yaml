@@ -124,6 +124,20 @@ paths:
         '200': { description: Updated order }
         '403': { description: Order belongs to another seller }
         '404': { description: Order not found }
+  /seller/orders/{id}/refund:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Refund the buyer in full and take back the seller's share
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Refunded order }
+        '403': { description: Order belongs to another seller }
+        '404': { description: Order not found }
+        '409': { description: Order cannot be refunded; the message says why }
   /openapi:
     get:
       summary: Return the OpenAPI definition

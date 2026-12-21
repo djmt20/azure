@@ -48,6 +48,18 @@ export function splitSellerPayouts(lines: PayoutLine[], rule: ShippingRule, feeR
   ));
 }
 
+/** Takes back whatever is left of a transfer. Does nothing if it has already been reversed. */
+export async function reverseTransfer(stripe: Stripe, transferId: string): Promise<void> {
+  const isReversed = async () => (await stripe.transfers.retrieve(transferId)).reversed;
+  if (await isReversed()) return;
+  try {
+    // No amount means all of it, so two simultaneous calls cannot take back too much.
+    await stripe.transfers.createReversal(transferId);
+  } catch (error) {
+    if (!await isReversed()) throw error;
+  }
+}
+
 /**
  * Pays every seller whose order from this checkout is still unpaid, out of the buyer's charge.
  * Safe to call again after a partial failure: sellers who were already paid are skipped.
@@ -62,7 +74,7 @@ export async function paySellers(options: {
 }): Promise<void> {
   const { database, stripe, checkoutSessionId, paymentIntentId, payouts } = options;
   const orders = await database.findAll<Order>('orders', { filter: { checkoutSessionId } });
-  const unpaid = orders.filter((order) => order.payoutStatus === 'pending');
+  const unpaid = orders.filter((order) => order.payoutStatus === 'pending' && order.paymentStatus === 'paid');
   if (unpaid.length === 0) return;
 
   const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
@@ -104,6 +116,12 @@ export async function paySellers(options: {
         }, { idempotencyKey: `checkout-${checkoutSessionId}-seller-${order.sellerId}` });
       }
       await database.update<Order>('orders', order.id, { payoutStatus: 'transferred', stripeTransferId: transfer.id });
+      const current = await database.findById<Order>('orders', order.id);
+      if (current?.paymentStatus === 'refunding' || current?.paymentStatus === 'refunded') {
+        // The order was refunded while this payout was being made.
+        await reverseTransfer(stripe, transfer.id);
+        await database.update<Order>('orders', order.id, { payoutStatus: 'reversed' });
+      }
     } catch (error) {
       // One seller's problem must not stop the others from being paid.
       failed.push(order.sellerId);

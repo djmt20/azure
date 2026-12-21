@@ -93,23 +93,25 @@ Checkout calculates tax with [Stripe Tax](https://docs.stripe.com/tax/set-up) fr
 
 1. In Stripe Dashboard **Tax > Settings**, set the head office address and a preset product tax code. Automatic tax does not work until Stripe Tax is active.
 2. Add a registration for every jurisdiction where the platform must collect. **Stripe collects no tax, and reports no error, where there is no active registration.**
-3. If `STRIPE_SECRET_KEY` is a restricted key, allow it to write Customers as well as Checkout Sessions.
+3. If `STRIPE_SECRET_KEY` is a restricted key, allow it to write Customers, Transfers and Refunds as well as Checkout Sessions.
 
 Run the migration after updating. Sellers can create a profile, choose their business country (Canada or the United States, which cannot be changed later), select **Onboard to collect payments**, and add platform-level products once their Stripe account has been created. The storefront lists products from every seller; a cart can mix sellers, and checkout requires every seller's transfer capability to be active.
 
 Payments use [separate charges and transfers](https://docs.stripe.com/connect/separate-charges-and-transfers). The buyer pays the platform once; when Stripe confirms the payment, the webhook saves one order per seller and then transfers each seller's share from that charge, in the currency it settled in. If a transfer fails, the order stays saved with `payout_status = 'pending'`, the webhook returns an error, and Stripe's redelivery pays only the sellers still waiting. Check for orders still pending after Stripe stops retrying (about three days in live mode).
 
-Refunds are not automated. Refunding the buyer in Stripe does not take money back from sellers; reverse their transfers as well.
+Sellers refund an order from **Orders** in their dashboard; admins can refund any order. A refund covers one seller's whole order, so the rest of a mixed cart is unaffected. The seller's transfer is reversed first, then the buyer gets back their products, that seller's shipping and the tax on both. The platform gives up its fee and does not get Stripe's processing fee back. If the seller's Stripe balance is too low, nothing is refunded and the seller is asked to try again later. Unshipped orders are cancelled and their items return to stock. An order left at `payment_status = 'refunding'` was interrupted, or the buyer's bank rejected the refund; **Finish refund** continues it.
+
+Refund from the marketplace, not the Stripe Dashboard: Dashboard refunds do not reverse the seller's transfer or update the order. Orders paid before multi-seller carts are the exception and must be refunded in Stripe.
 
 Configure two Stripe webhook destinations and keep their signing secrets separate:
 
-1. For platform snapshot events, send `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `checkout.session.async_payment_failed` to `/api/stripe/webhook`; set `STRIPE_WEBHOOK_SECRET` to that destination's signing secret. Paid events create orders; the checkout return page does not fulfill orders.
+1. For platform snapshot events, send `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `refund.failed` to `/api/stripe/webhook`; set `STRIPE_WEBHOOK_SECRET` to that destination's signing secret. Paid events create orders; the checkout return page does not fulfill orders.
 2. In Stripe Dashboard, open **Developers > Webhooks > Add destination**, select **Connected accounts**, choose **Show advanced options > Thin**, and select `v2.core.account[requirements].updated` and `v2.core.account[configuration.recipient].capability_status_updated`. Send them to `/api/stripe/connect-webhook` and set `STRIPE_CONNECT_WEBHOOK_SECRET` to that destination's signing secret. The handler retrieves current account status, which sellers can review and address in their dashboard.
 
 For local testing, run separate Stripe CLI listeners and use the signing secret printed by each listener for its corresponding setting:
 
 ```bash
-stripe listen --events 'checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed' --forward-to http://127.0.0.1:7071/api/stripe/webhook
+stripe listen --events 'checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,refund.failed' --forward-to http://127.0.0.1:7071/api/stripe/webhook
 stripe listen --events 'v2.core.account[requirements].updated,v2.core.account[configuration.recipient].capability_status_updated' --forward-to http://127.0.0.1:7071/api/stripe/connect-webhook
 ```
 

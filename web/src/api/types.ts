@@ -47,19 +47,23 @@ export interface MarketplaceUser {
   sellerId?: string;
 }
 
+export type OrderLabel = 'Preparing' | 'Shipped' | 'Delivered' | 'Cancelled' | 'Refund pending' | 'Refunded';
+
 export interface ShopperOrder {
   id: string;
   date: string;
   items: string;
   total: number;
-  status: 'Preparing' | 'Shipped' | 'Delivered' | 'Cancelled';
+  refundedTotal?: number;
+  status: OrderLabel;
 }
 
 export interface SellerOrder {
   id: string;
   buyer: string;
   product: string;
-  status: 'Preparing' | 'Shipped' | 'Delivered' | 'Cancelled';
+  status: OrderLabel;
+  refundedTotal?: number;
 }
 
 export interface SellerDashboardData {

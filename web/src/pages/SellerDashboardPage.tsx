@@ -11,7 +11,7 @@ import {
 } from '@fluentui/react-icons';
 import { ApiError } from '../api/client';
 import { api } from '../api/index';
-import type { CreateSellerInput, Product, SellerDashboardData, SellerCountry, SellerPaymentStatus, SellerProductInput } from '../api/types';
+import type { CreateSellerInput, Product, SellerDashboardData, SellerCountry, SellerOrder, SellerPaymentStatus, SellerProductInput } from '../api/types';
 
 type DashboardView = 'overview' | 'listings' | 'orders';
 
@@ -41,6 +41,7 @@ export function SellerDashboardPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [refundingId, setRefundingId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [profileMissing, setProfileMissing] = useState(false);
@@ -188,6 +189,22 @@ export function SellerDashboardPage() {
     }
   };
 
+  const refundOrder = async (order: SellerOrder) => {
+    if (!window.confirm(`Refund ${order.buyer} for ${order.product}?\n\nThey get back everything they paid for this order, including shipping and tax. ${isAdmin ? 'The seller’s payout' : 'Your payout'} for it is taken back from ${isAdmin ? 'their' : 'your'} Stripe balance. This cannot be undone.`)) return;
+    setRefundingId(order.id);
+    setError('');
+    setNotice('');
+    try {
+      const refunded = await api.refundSellerOrder(order.id);
+      setNotice(`${order.buyer} was refunded $${(refunded.refundedTotal ?? 0).toFixed(2)}. It can take 5 to 10 business days to reach them.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The order could not be refunded.');
+    }
+    // Reload either way: a refund that stopped partway shows as pending.
+    await loadDashboard().catch(() => undefined);
+    setRefundingId(null);
+  };
+
   if (!dashboard) {
     if (!user) {
       return <main className="seller-onboarding-shell"><section className="seller-onboarding"><span className="eyebrow">Seller workspace</span><h1>Make room for your work.</h1><p>Sign in to create your storefront and manage products, inventory, and orders.</p><Button appearance="primary" onClick={() => window.location.assign('/login')}>Sign in</Button><Button appearance="secondary" onClick={() => window.location.assign('/create-account')}>Create account</Button></section></main>;
@@ -292,10 +309,10 @@ export function SellerDashboardPage() {
           <section>
             <div className="section-heading dashboard-orders-heading"><div><span className="eyebrow">From your storefront</span><h2>Recent orders</h2></div></div>
             <div className="table-scroll"><table className="data-table">
-              <thead><tr><th>Order</th><th>Buyer</th><th>Product</th><th>Status</th></tr></thead>
+              <thead><tr><th>Order</th><th>Buyer</th><th>Product</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
-                {dashboard.orders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.buyer}</td><td>{order.product}</td><td><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{order.status}</Badge></td></tr>)}
-                {dashboard.orders.length === 0 && <tr><td colSpan={4} className="no-orders">No orders have been placed with this storefront yet.</td></tr>}
+                {dashboard.orders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.buyer}</td><td>{order.product}</td><td><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{order.status}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} to buyer</small>}</td><td>{order.status !== 'Refunded' && order.status !== 'Cancelled' && <Button appearance="secondary" size="small" aria-label={`${order.status === 'Refund pending' ? 'Finish refund for' : 'Refund'} order ${order.id}`} disabled={refundingId !== null} onClick={() => void refundOrder(order)}>{refundingId === order.id ? 'Refunding…' : order.status === 'Refund pending' ? 'Finish refund' : 'Refund'}</Button>}</td></tr>)}
+                {dashboard.orders.length === 0 && <tr><td colSpan={5} className="no-orders">No orders have been placed with this storefront yet.</td></tr>}
               </tbody>
             </table></div>
           </section>

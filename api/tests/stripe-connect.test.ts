@@ -16,6 +16,12 @@ const mocks = vi.hoisted(() => ({
   transferCreate: vi.fn(),
   transferList: vi.fn(),
   paymentIntentRetrieve: vi.fn(),
+  transferRetrieve: vi.fn(),
+  reversalCreate: vi.fn(),
+  refundCreate: vi.fn(),
+  refundList: vi.fn(),
+  sessionRetrieve: vi.fn(),
+  lineItemList: vi.fn(),
 }));
 
 vi.mock('@azure/functions', () => ({ app: { http: (name: string, options: any) => mocks.handlers.set(name, options.handler) } }));
@@ -26,10 +32,11 @@ vi.mock('../src/services/payments.js', async (importOriginal) => ({
     v2: { core: { accounts: { create: mocks.accountCreate, retrieve: mocks.accountRetrieve }, accountLinks: { create: mocks.linkCreate }, events: { retrieve: mocks.eventRetrieve } } },
     products: { create: mocks.productCreate },
     customers: { create: mocks.customerCreate },
-    checkout: { sessions: { create: mocks.checkoutCreate } },
+    checkout: { sessions: { create: mocks.checkoutCreate, retrieve: mocks.sessionRetrieve, listLineItems: mocks.lineItemList } },
     webhooks: { constructEvent: mocks.constructEvent },
     parseEventNotification: mocks.parseNotification,
-    transfers: { create: mocks.transferCreate, list: mocks.transferList },
+    transfers: { create: mocks.transferCreate, list: mocks.transferList, retrieve: mocks.transferRetrieve, createReversal: mocks.reversalCreate },
+    refunds: { create: mocks.refundCreate, list: mocks.refundList },
     paymentIntents: { retrieve: mocks.paymentIntentRetrieve },
   }),
   getPublicAppUrl: () => 'https://marketplace.example',
@@ -43,6 +50,8 @@ await import('../src/functions/sellerPayments.js');
 await import('../src/functions/sellerProducts.js');
 await import('../src/functions/checkout.js');
 await import('../src/functions/stripeWebhook.js');
+await import('../src/functions/refundSellerOrder.js');
+await import('../src/functions/updateSellerOrder.js');
 const { SHIPPING_RULE, shippingBySeller, splitSellerPayouts } = await import('../src/services/payouts.js');
 
 const sellerId = '00000000-0000-4000-8000-000000000001';
@@ -55,15 +64,15 @@ const readyAccount = {
   requirements: { summary: { minimum_deadline: { status: 'currently_due' } } },
 };
 
-function request(body: unknown = {}, headers: Record<string, string> = {}) {
+function request(body: unknown = {}, headers: Record<string, string> = {}, params: Record<string, string> = {}) {
   return {
-    method: 'POST', url: 'http://localhost/api/test', query: new URLSearchParams(), params: {},
+    method: 'POST', url: 'http://localhost/api/test', query: new URLSearchParams(), params,
     headers: new Headers(headers), json: async () => body, text: async () => JSON.stringify(body),
   };
 }
 
-async function invoke(name: string, body: unknown = {}, headers: Record<string, string> = {}) {
-  return mocks.handlers.get(name)!(request(body, headers), { invocationId: 'test' });
+async function invoke(name: string, body: unknown = {}, headers: Record<string, string> = {}, params: Record<string, string> = {}) {
+  return mocks.handlers.get(name)!(request(body, headers, params), { invocationId: 'test' });
 }
 
 describe('Stripe Connect integration', () => {
@@ -242,6 +251,167 @@ describe('Stripe Connect integration', () => {
       expect(mocks.transferCreate).not.toHaveBeenCalled();
       expect((await deliver()).status).toBe(200);
       expect(mocks.transferCreate).toHaveBeenCalledTimes(2);
+    });
+
+    describe('refunds', () => {
+      let orderId: string;
+      let transfers: any[];
+      let refunds: any[];
+
+      const refund = (id = orderId) => invoke('refundSellerOrder', {}, {}, { id });
+      const order = (id = orderId) => database.findById<any>('orders', id);
+      const stock = async () => (await database.findById<any>('products', productId)).inventory;
+
+      beforeEach(async () => {
+        await invoke('createCheckoutSession', body);
+        transfers = [];
+        refunds = [];
+        mocks.transferCreate.mockImplementation(async (params: any) => {
+          const transfer = { ...params, id: `tr_${params.destination}`, reversed: false };
+          transfers.push(transfer);
+          return transfer;
+        });
+        mocks.transferList.mockImplementation(async () => ({ data: transfers }));
+        mocks.transferRetrieve.mockImplementation(async (id: string) => transfers.find((item) => item.id === id));
+        mocks.reversalCreate.mockImplementation(async (id: string) => { transfers.find((item) => item.id === id).reversed = true; });
+        mocks.refundList.mockImplementation(() => refunds);
+        mocks.refundCreate.mockImplementation(async (params: any) => {
+          const created = { ...params, id: `re_${refunds.length + 1}`, status: 'succeeded' };
+          refunds.push(created);
+          return created;
+        });
+        const line = (seller: string, amount: number) => ({ amount_total: amount, price: { product: { metadata: { marketplace_seller_id: seller } } } });
+        mocks.lineItemList.mockReturnValue([line(sellerId, 2260), line(otherSellerId, 2260), line(sellerId, 678), line(otherSellerId, 678)]);
+        mocks.sessionRetrieve.mockResolvedValue({ id: 'cs_test', metadata: { charge_pattern: 'separate' } });
+        mocks.paymentIntentRetrieve.mockResolvedValue({ latest_charge: { ...settled, amount: 5876, amount_refunded: 0, disputed: false } });
+        await deliver();
+        orderId = (await database.findOne<any>('orders', { sellerId })).id;
+      });
+
+      it('takes back only that seller’s payout and returns what the buyer paid for the order', async () => {
+        expect(await stock()).toBe(4);
+        const response = await refund();
+        expect(response.status).toBe(200);
+        expect(mocks.reversalCreate).toHaveBeenCalledExactlyOnceWith('tr_acct_seller');
+        // $20 product + $6 shipping, each with 13% tax.
+        expect(mocks.refundCreate).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ charge: 'ch_test', amount: 2938 }), { idempotencyKey: `order-${orderId}-refund-0` },
+        );
+        expect(mocks.reversalCreate.mock.invocationCallOrder[0]).toBeLessThan(mocks.refundCreate.mock.invocationCallOrder[0]);
+        expect(response.jsonBody.order).toMatchObject({ paymentStatus: 'refunded', payoutStatus: 'reversed', status: 'cancelled', refundedTotal: 29.38, stripeRefundId: 're_1' });
+        expect(await stock()).toBe(5);
+        expect(await database.findOne('orders', { sellerId: otherSellerId })).toMatchObject({ paymentStatus: 'paid', payoutStatus: 'transferred', status: 'processing' });
+        // Asking again changes nothing.
+        expect((await refund()).status).toBe(200);
+        expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
+        expect(await stock()).toBe(5);
+      });
+
+      it('only lets the seller of the order, or an admin, refund it', async () => {
+        const other = (await database.findOne<any>('orders', { sellerId: otherSellerId })).id;
+        expect((await refund(other)).status).toBe(403);
+        expect(mocks.refundCreate).not.toHaveBeenCalled();
+        mocks.services.current.auth = { authenticate: () => ({ id: userId, email: 'admin@example.test', role: 'admin' }) };
+        expect((await refund(other)).status).toBe(200);
+      });
+
+      it('refunds nobody when the seller’s balance is too low, and works later', async () => {
+        mocks.reversalCreate.mockRejectedValueOnce(Object.assign(new Error('insufficient funds'), { type: 'StripeInvalidRequestError' }));
+        const response = await refund();
+        expect(response.status).toBe(409);
+        expect(response.jsonBody.error.message).toContain('balance');
+        expect(mocks.refundCreate).not.toHaveBeenCalled();
+        expect(await order()).toMatchObject({ paymentStatus: 'paid', payoutStatus: 'transferred' });
+        expect((await refund()).status).toBe(200);
+      });
+
+      it('finishes a refund that stopped after the payout was taken back', async () => {
+        mocks.refundCreate.mockRejectedValueOnce(new Error('connection lost'));
+        expect((await refund()).status).toBe(500);
+        expect(await order()).toMatchObject({ paymentStatus: 'refunding', status: 'processing' });
+        expect((await refund()).jsonBody.order.paymentStatus).toBe('refunded');
+        expect(mocks.reversalCreate).toHaveBeenCalledTimes(1);
+        expect(mocks.refundCreate.mock.calls.map(([, options]) => options.idempotencyKey)).toEqual(Array(2).fill(`order-${orderId}-refund-0`));
+      });
+
+      it('records a refund that Stripe made but we did not save', async () => {
+        refunds.push({ id: 're_lost', amount: 2938, status: 'succeeded', metadata: { marketplace_order_id: orderId } });
+        expect((await refund()).jsonBody.order).toMatchObject({ paymentStatus: 'refunded', stripeRefundId: 're_lost' });
+        expect(mocks.refundCreate).not.toHaveBeenCalled();
+      });
+
+      it('closes a reopened order again if Stripe says its refund went through', async () => {
+        await refund();
+        await database.update('orders', orderId, { paymentStatus: 'refunding' });
+        // PostgreSQL rejects a second row with the same ID.
+        const create = vi.spyOn(database, 'create');
+        expect((await refund()).jsonBody.order.paymentStatus).toBe('refunded');
+        expect(create).not.toHaveBeenCalled();
+        expect(mocks.refundCreate).toHaveBeenCalledTimes(1);
+        expect(await stock()).toBe(5);
+      });
+
+      it.each([
+        ['disputed', { disputed: true }, 'disputed'],
+        ['already refunded in Stripe', { amount_refunded: 4000 }, 'partly refunded'],
+      ])('leaves the seller’s payout alone when the payment is %s', async (_, change, message) => {
+        mocks.paymentIntentRetrieve.mockResolvedValue({ latest_charge: { ...settled, amount: 5876, amount_refunded: 0, disputed: false, ...change } });
+        const response = await refund();
+        expect(response.status).toBe(409);
+        expect(response.jsonBody.error.message).toContain(message);
+        expect(mocks.reversalCreate).not.toHaveBeenCalled();
+        expect((await order()).paymentStatus).toBe('paid');
+      });
+
+      it('sends orders from the older checkout to Stripe', async () => {
+        mocks.sessionRetrieve.mockResolvedValue({ id: 'cs_test', metadata: { charge_pattern: 'destination' } });
+        expect((await refund()).status).toBe(409);
+        expect(mocks.refundCreate).not.toHaveBeenCalled();
+      });
+
+      it('refunds an unpaid seller’s order, and a repeated event does not pay them afterwards', async () => {
+        await database.update('orders', orderId, { payoutStatus: 'pending', stripeTransferId: undefined });
+        transfers = transfers.filter((item) => item.destination !== 'acct_seller');
+        expect((await refund()).jsonBody.order).toMatchObject({ paymentStatus: 'refunded', payoutStatus: 'not_required' });
+        mocks.transferCreate.mockClear();
+        expect((await deliver()).status).toBe(200);
+        expect(mocks.transferCreate).not.toHaveBeenCalled();
+      });
+
+      it('takes back a payout that was being made during the refund', async () => {
+        await database.update('orders', orderId, { payoutStatus: 'pending', stripeTransferId: undefined });
+        transfers = transfers.filter((item) => item.destination !== 'acct_seller');
+        const pay = mocks.transferCreate.getMockImplementation()!;
+        mocks.transferCreate.mockImplementation(async (params: any) => {
+          await refund();
+          return pay(params);
+        });
+        expect((await deliver()).status).toBe(200);
+        expect(mocks.reversalCreate).toHaveBeenCalledExactlyOnceWith('tr_acct_seller');
+        expect(await order()).toMatchObject({ paymentStatus: 'refunded', payoutStatus: 'reversed' });
+      });
+
+      it('does not restock shipped items', async () => {
+        await database.update('orders', orderId, { status: 'shipped' });
+        expect((await refund()).jsonBody.order).toMatchObject({ paymentStatus: 'refunded', status: 'shipped' });
+        expect(await stock()).toBe(4);
+      });
+
+      it('does not let a refunded order be shipped', async () => {
+        await refund();
+        expect((await invoke('updateSellerOrder', { status: 'shipped' }, {}, { id: orderId })).status).toBe(409);
+      });
+
+      it('reopens an order when the bank rejects its refund, and retries with a new key', async () => {
+        await refund();
+        refunds[0].status = 'failed';
+        mocks.constructEvent.mockReturnValue({ id: 'evt_failed', type: 'refund.failed', data: { object: refunds[0] } });
+        expect((await invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' })).jsonBody.handled).toBe(true);
+        expect((await order()).paymentStatus).toBe('refunding');
+        expect((await refund()).jsonBody.order).toMatchObject({ paymentStatus: 'refunded', stripeRefundId: 're_2', payoutStatus: 'reversed' });
+        expect(mocks.refundCreate.mock.calls[1][1]).toEqual({ idempotencyKey: `order-${orderId}-refund-1` });
+        expect(await stock()).toBe(5);
+      });
     });
   });
 

@@ -1,7 +1,7 @@
 import { app } from '@azure/functions';
 import { orderIdParamsSchema, updateOrderSchema } from '../../../shared/schemas/validation.js';
 import type { Order } from '../../../shared/types/entities.js';
-import { ForbiddenError, NotFoundError } from '../errors/errorTypes.js';
+import { ConflictError, ForbiddenError, NotFoundError } from '../errors/errorTypes.js';
 import { requireUser } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { validateBody, validateParams } from '../middleware/validateRequest.js';
@@ -22,6 +22,9 @@ app.http('updateSellerOrder', {
     const order = await database.findById<Order>('orders', id);
     if (!order) throw new NotFoundError('Order', id);
     if (order.sellerId !== seller?.id && user.role !== 'admin') throw new ForbiddenError();
+    if (order.paymentStatus === 'refunding' || order.paymentStatus === 'refunded') {
+      throw new ConflictError('This order has been refunded, so its status can no longer change');
+    }
     const updated = await database.update<Order>('orders', id, {
       status: input.status,
       ...(input.trackingNumber ? { trackingNumber: input.trackingNumber } : {}),

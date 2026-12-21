@@ -81,13 +81,16 @@ export interface Order {
   userId: string;
   sellerId: string;
   status: OrderStatus;
-  paymentStatus: 'pending' | 'paid' | 'failed';
+  paymentStatus: 'pending' | 'paid' | 'failed' | 'refunding' | 'refunded';
   shippingAddress: ShippingAddress;
   total: number;
   checkoutSessionId?: string;
   stripePaymentIntentId?: string;
   stripeTransferId?: string;
-  payoutStatus: 'pending' | 'transferred' | 'not_required';
+  payoutStatus: 'pending' | 'transferred' | 'not_required' | 'reversed';
+  stripeRefundId?: string;
+  /** What the buyer got back, including shipping and tax. */
+  refundedTotal?: number;
   trackingNumber?: string;
   createdAt: string;
   updatedAt: string;

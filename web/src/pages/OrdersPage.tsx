@@ -3,7 +3,7 @@ import { Badge, Tab, TabList, Text } from '@fluentui/react-components';
 import { api } from '../api/index';
 import type { ShopperOrder } from '../api/types';
 
-const filters = ['All orders', 'Preparing', 'Shipped', 'Delivered'] as const;
+const filters = ['All orders', 'Preparing', 'Shipped', 'Delivered', 'Refunded'] as const;
 type OrderFilter = typeof filters[number];
 
 export function OrdersPage() {
@@ -60,7 +60,7 @@ export function OrdersPage() {
         <thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
         <tbody>
           {visibleOrders.map((order) => (
-            <tr key={order.id}><td><strong>#{order.id}</strong></td><td>{order.date}</td><td>{order.items}</td><td>${order.total.toFixed(2)}</td><td><Badge appearance="tint" color={order.status === 'Delivered' ? 'success' : order.status === 'Preparing' ? 'warning' : 'informative'}>{order.status}</Badge></td></tr>
+            <tr key={order.id}><td><strong>#{order.id}</strong></td><td>{order.date}</td><td>{order.items}</td><td>${order.total.toFixed(2)}{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">${order.refundedTotal.toFixed(2)} refunded with shipping and tax</small>}</td><td><Badge appearance="tint" color={order.status === 'Delivered' ? 'success' : order.status === 'Preparing' ? 'warning' : 'informative'}>{order.status}</Badge></td></tr>
           ))}
           {visibleOrders.length === 0 && <tr><td colSpan={5} className="no-orders">No orders in this category just yet.</td></tr>}
         </tbody>
