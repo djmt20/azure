@@ -61,6 +61,7 @@ await import('../src/functions/listSellerOrders.js');
 await import('../src/functions/listOrders.js');
 await import('../src/functions/checkSellerPayouts.js');
 await import('../src/functions/updateSellerOrder.js');
+await import('../src/functions/saveLanguage.js');
 const { SHIPPING_RULE, shippingBySeller, splitSellerPayouts } = await import('../src/services/payouts.js');
 
 const sellerId = '00000000-0000-4000-8000-000000000001';
@@ -345,9 +346,19 @@ describe('Stripe Connect integration', () => {
         await check();
         expect(emails()).toHaveLength(2);
         expect(emails()[0]).toMatchObject({ to: ['one@example.test'], subject: '1 seller payout is stuck' });
-        for (const text of ['Seller: Maker', (await order()).id, 'Owed: $24.00', 'needs to have transfers enabled']) expect(emails()[0].text).toContain(text);
+        for (const text of ['Seller: Maker', (await order()).id, 'Owed: US$24.00', 'needs to have transfers enabled']) expect(emails()[0].text).toContain(text);
         expect(emails()[0].text).not.toContain('Other');
         expect((await order()).payoutStatus).toBe('pending');
+      });
+
+      it('writes to each admin in their own language, and still sends one if the other fails', async () => {
+        await database.create('adminUsers', { id: 'admin-2', email: 'deux@example.test', language: 'fr' });
+        mocks.sendEmail.mockRejectedValueOnce(new Error('email is down'));
+        await check();
+        expect(emails().map(({ to, subject }) => [to, subject])).toEqual([
+          [['one@example.test'], '1 seller payout is stuck'], [['deux@example.test'], '1 versement à un vendeur est bloqué'],
+        ]);
+        expect(emails()[1].text).toContain('Montant dû\u00a0: 24,00\u00a0$\u00a0US');
       });
 
       it('gives new orders time to be paid the usual way', async () => {
@@ -495,6 +506,27 @@ describe('Stripe Connect integration', () => {
         mocks.reversalCreate.mockRejectedValueOnce(Object.assign(new Error('insufficient funds'), { type: 'StripeInvalidRequestError' }));
         expect((await refund()).status).toBe(409);
         expect(mocks.sendEmail).not.toHaveBeenCalled();
+      });
+
+      it('emails a French-speaking seller in French', async () => {
+        await database.create('users', { id: userId, email: 'maker@example.test', role: 'seller' });
+        asSeller();
+        expect((await invoke('saveLanguage', { language: 'fr' })).jsonBody).toEqual({ language: 'fr' });
+        await refund();
+        asAdmin();
+        mocks.sendEmail.mockClear();
+        await cancel();
+        expect(mocks.sendEmail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: ['maker@example.test'], subject: `Demande de remboursement refusée pour la commande ${orderId.slice(0, 8)}` }));
+      });
+
+      it('saves an admin’s language, and accepts only languages the site has', async () => {
+        await database.create('adminUsers', { id: 'admin-1', email: 'one@example.test' });
+        asAdmin();
+        const { id } = mocks.services.current.auth.authenticate();
+        await database.create('adminUsers', { id, email: 'me@example.test' });
+        expect((await invoke('saveLanguage', { language: 'fr' })).status).toBe(200);
+        expect(await database.findById('adminUsers', id)).toMatchObject({ language: 'fr' });
+        expect((await invoke('saveLanguage', { language: 'es' })).status).toBe(422);
       });
 
       it('still records and makes refunds when email is down', async () => {

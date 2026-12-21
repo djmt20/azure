@@ -2,7 +2,7 @@ import type Stripe from 'stripe';
 import type { Order, Seller } from '../../../shared/types/entities.js';
 import { getLogger } from '../logger.js';
 import type { IDatabaseService } from './database.js';
-import { adminEmails, notify } from './notify.js';
+import { admins, notify } from './notify.js';
 import { getPublicAppUrl, isMissingInStripe } from './payments.js';
 import { agreedPayouts, PayoutError, paySellers, type PayoutLine } from './payouts.js';
 
@@ -66,20 +66,15 @@ export async function checkStuckPayouts(database: IDatabaseService, stripe: Stri
   const orderIds = stuck.map(({ order }) => order.id);
   getLogger('payouts').error({ orderIds }, 'Sellers are still unpaid after a retry');
   await notify('stuck-payouts', { orderIds }, async () => {
-    const details = await Promise.all(stuck.map(async ({ order, owedCents, reason }) => {
-      const seller = await database.findById<Seller>('sellers', order.sellerId);
-      return [
-        `Seller: ${seller?.displayName ?? order.sellerId}`,
-        `Order: ${order.id}, placed ${new Date(order.createdAt).toISOString().slice(0, 10)}`,
-        ...(owedCents === undefined ? [] : [`Owed: $${(owedCents / 100).toFixed(2)}`]),
-        `Reason: ${reason}`,
-      ].join('\n');
-    }));
-    return {
-      to: await adminEmails(database),
-      subject: stuck.length === 1 ? '1 seller payout is stuck' : `${stuck.length} seller payouts are stuck`,
-      text: `The buyer has paid for ${stuck.length === 1 ? 'this order' : 'these orders'}, but the seller could not be paid. The marketplace just tried again, and will keep trying once a day.\n\n${details.join('\n\n')}\n\nOften the seller needs to finish or fix their Stripe setup, from their seller dashboard. If they cannot, you can refund the order instead:\n${getPublicAppUrl()}/seller/dashboard?view=orders\n`,
-    };
+    const payouts = await Promise.all(stuck.map(async ({ order, owedCents, reason }) => ({
+      orderId: order.id,
+      placed: new Date(order.createdAt).toISOString().slice(0, 10),
+      seller: (await database.findById<Seller>('sellers', order.sellerId))?.displayName ?? order.sellerId,
+      owed: owedCents === undefined ? undefined : owedCents / 100,
+      reason,
+    })));
+    const link = `${getPublicAppUrl()}/seller/dashboard?view=orders`;
+    return { to: await admins(database), compose: (wording) => wording.stuckPayouts(payouts, link) };
   });
   return stuck.length;
 }

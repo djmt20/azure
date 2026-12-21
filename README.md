@@ -87,7 +87,9 @@ npm run dev --workspace web
 
 ## Languages
 
-The website's text is in `web/src/i18n/en.ts` and `fr.ts`; the build fails if French is missing a phrase. API error messages stay in English and get their French in `web/src/i18n/apiErrors.ts`; when you change one in the API, change it there too (a test checks). The site starts in the browser's language and remembers the reader's choice. Product text is shown as the seller wrote it, and emails are in English.
+The website's text is in `web/src/i18n/en.ts` and `fr.ts`; the build fails if French is missing a phrase. API error messages stay in English and get their French in `web/src/i18n/apiErrors.ts`; when you change one in the API, change it there too (a test checks). The site starts in the browser's language and remembers the reader's choice. Product text is shown as the seller wrote it.
+
+Emails go out in the language each person last used on the website, which it saves to their account when they sign in or switch. Their text is in `api/src/services/emailText.ts`.
 
 ## Stripe Connect Setup
 

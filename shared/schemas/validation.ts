@@ -14,6 +14,8 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(128),
 }).strict();
 
+export const languageSchema = z.object({ language: z.enum(['en', 'fr']) }).strict();
+
 export const createSellerSchema = z.object({
   displayName: z.string().trim().min(1).max(100),
   bio: z.string().trim().max(2000).default(''),
