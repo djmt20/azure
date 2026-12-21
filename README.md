@@ -91,6 +91,18 @@ The website's text is in `web/src/i18n/en.ts` and `fr.ts`; the build fails if Fr
 
 Emails go out in the language each person last used on the website, which it saves to their account when they sign in or switch. Their text is in `api/src/services/emailText.ts`.
 
+## Search Engines and AI Tools
+
+Many crawlers do not run JavaScript, so the pages worth finding arrive with their text, title, description, and [structured data](https://schema.org/Product) already in place:
+
+- `/` and `/fr` are written when the website is built (`web/homePages.ts`), as is `robots.txt`. Set `SITE_URL` for that build to the site's public address; it must match the API's `PUBLIC_APP_URL`.
+- `/products`, `/products/{slug}`, their `/fr` versions, `/sitemap.xml`, and `/llms.txt` come from the API (`api/src/functions/sitePages.ts`), which fills in the website's empty page, `app.html`. `web/public/staticwebapp.config.json` and `web/nginx.conf` send those addresses there. Set `SITE_TEMPLATE_URL` if the API cannot reach the website at `PUBLIC_APP_URL`.
+- Everything else, such as the cart, is served `app.html`, which asks not to be indexed.
+
+A product is offered to search engines once its description has at least 50 characters and neither its name nor its store name contains an email address. Others still work, but are marked `noindex` and left out of the sitemap, product list, and `llms.txt`.
+
+Release the API before the website, because the website sends pages to it.
+
 ## Stripe Connect Setup
 
 Use a Stripe sandbox and set `STRIPE_SECRET_KEY` to a server-side key with the required permissions. Set `PUBLIC_APP_URL` to the frontend origin and `STRIPE_PLATFORM_FEE_RATE` to the platform's share of each product subtotal (the sample defaults to 10%). The platform also pays Stripe processing fees; confirm your fee covers them.
@@ -167,6 +179,7 @@ The `infra/` directory contains Bicep templates for the Azure resources. Store p
 - `STRIPE_WEBHOOK_SECRET`
 - `STRIPE_CONNECT_WEBHOOK_SECRET`
 - `PUBLIC_APP_URL`
+- `SITE_TEMPLATE_URL` (optional)
 - `EMAIL_ENDPOINT` and `EMAIL_FROM` (optional)
 
 The Stripe secret and webhook signing secret must remain server-side. Never expose them through the React application or commit them to Git.

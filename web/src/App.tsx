@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Route, Routes, useNavigate } from 'react-router-dom';
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Toast, ToastTitle, Toaster, useId, useToastController } from '@fluentui/react-components';
 import { api } from './api/index';
 import type { MarketplaceUser, Product } from './api/types';
@@ -19,6 +19,12 @@ export default function App() {
   const toasterId = useId('app-toaster');
   const { dispatchToast } = useToastController(toasterId);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [firstPath] = useState(pathname);
+  useEffect(() => {
+    // These describe the page the visitor arrived on. Browsers also use them when someone shares a page.
+    if (pathname !== firstPath) document.querySelectorAll('link[rel="canonical"], link[hreflang], meta[property^="og:"], script[type="application/ld+json"]').forEach((tag) => tag.remove());
+  }, [pathname, firstPath]);
   useEffect(() => { void api.restoreSession().then(setUser); }, []);
   const userId = user?.id;
   useEffect(() => {
@@ -34,7 +40,7 @@ export default function App() {
     try {
       await api.addToCart(product, quantity);
       dispatchToast(<Toast><ToastTitle>{t.toast.added(product.name)}</ToastTitle></Toast>, { intent: 'success', timeout: 2400 });
-      if (window.location.pathname.startsWith('/products/')) navigate('/cart');
+      if (/^(\/fr)?\/products\/./.test(window.location.pathname)) navigate('/cart');
     } catch (reason) {
       dispatchToast(<Toast><ToastTitle>{errorText(reason, t.toast.addFailed)}</ToastTitle></Toast>, { intent: 'error' });
     }
@@ -55,6 +61,7 @@ export default function App() {
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/checkout/success" element={<CheckoutPage />} />
           <Route path="/products/:slug" element={<ProductPage onAdd={(product, quantity) => void addToCart(product, quantity)} />} />
+          <Route path="/fr/products/:slug" element={<ProductPage onAdd={(product, quantity) => void addToCart(product, quantity)} />} />
           <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/login" element={<AuthPages onAuthenticated={() => setUser(api.getCurrentUser())} />} />

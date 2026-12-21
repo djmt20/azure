@@ -16,7 +16,21 @@ export function preferredLanguage(browserLanguages: readonly string[]): Language
   return browserLanguages.map((tag) => tag.slice(0, 2).toLowerCase()).find(isLanguage) ?? 'en';
 }
 
+/** French pages have their own addresses, so that search engines can list both languages. */
+const isFrenchPath = (path: string) => /^\/fr(\/|$)/.test(path);
+
+/** Where to find the same page in the other language, or nothing when both share an address. */
+export function pathInLanguage(path: string, language: Language): string | undefined {
+  if (language === 'en') return isFrenchPath(path) ? path.slice(3) || '/' : undefined;
+  if (path === '/') return '/fr';
+  return /^\/products(\/|$)/.test(path) ? `/fr${path}` : undefined;
+}
+
 function startingLanguage(): Language {
+  if (isFrenchPath(window.location.pathname)) {
+    rememberLanguage('fr');
+    return 'fr';
+  }
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (isLanguage(saved)) return saved;
@@ -53,10 +67,20 @@ export function createTranslation(language: Language, browserLanguages: readonly
   };
 }
 
-function describePage({ language, t }: ReturnType<typeof createTranslation>): void {
+function rememberLanguage(language: Language): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, language);
+  } catch {
+    // The choice still applies until the page is closed.
+  }
+}
+
+/** Names the page in the browser tab; without a product, as the site itself. */
+export function describePage(product?: { name: string; description: string }): void {
+  const { language, t } = getCurrent();
   document.documentElement.lang = language;
-  document.title = t.siteTitle;
-  document.querySelector('meta[name="description"]')?.setAttribute('content', t.siteDescription);
+  document.title = product ? `${product.name} — Hearth & Hand` : t.siteTitle;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', product?.description || t.siteDescription);
 }
 
 let current: ReturnType<typeof createTranslation> | undefined;
@@ -65,19 +89,17 @@ const listeners = new Set<() => void>();
 function getCurrent() {
   if (!current) {
     current = createTranslation(startingLanguage(), navigator.languages);
-    describePage(current);
+    document.documentElement.lang = current.language;
+    // Product pages arrive with their own title, which the site's would replace until the product loads.
+    if (!window.location.pathname.includes('/products')) describePage();
   }
   return current;
 }
 
 export function setLanguage(language: Language): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, language);
-  } catch {
-    // The choice still applies until the page is closed.
-  }
+  rememberLanguage(language);
   current = createTranslation(language, navigator.languages);
-  describePage(current);
+  describePage();
   listeners.forEach((listener) => listener());
 }
 

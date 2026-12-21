@@ -25,6 +25,9 @@ const openApiDocument = {
     '/orders': { get: { summary: 'List shopper orders', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Order list' } } } },
     '/seller/orders': { get: { summary: 'List seller orders', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Seller order list' }, '403': { description: 'Seller profile required' } } } },
     '/seller/orders/{id}': { patch: { summary: 'Update fulfillment state', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Order updated' } } } },
+    '/site/page': { get: { summary: 'Product page or list as HTML', responses: { '200': { description: 'Page' }, '404': { description: 'Product not available' }, '503': { description: 'Page could not be loaded' } } } },
+    '/site/sitemap': { get: { summary: 'Sitemap for search engines', responses: { '200': { description: 'XML sitemap' } } } },
+    '/site/llms': { get: { summary: 'Guide to the site for AI tools', responses: { '200': { description: 'Markdown text' } } } },
   },
   components: {
     securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },

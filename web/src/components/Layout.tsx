@@ -56,7 +56,7 @@ export function Layout({ user, onLogout }: LayoutProps) {
       </header>
       <nav className="primary-nav" aria-label={t.nav.main}>
         {navigation.map((item) => (
-          <NavLink key={item.to} className={({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`} to={item.to} end={item.to === '/'}>
+          <NavLink key={item.to} className={({ isActive }) => `nav-link${isActive || (item.to === '/' && location.pathname === '/fr') ? ' nav-link-active' : ''}`} to={item.to} end={item.to === '/'}>
             {t.nav[item.label]}
           </NavLink>
         ))}
