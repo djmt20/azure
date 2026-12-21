@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Button, Text } from '@fluentui/react-components';
 import { ArrowRightRegular } from '@fluentui/react-icons';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/index';
 import type { Product } from '../api/types';
 import { useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
 import { ProductCard } from '../components/ProductCard';
+import { matchesSearch, openSearchBox, SEARCH_BOX_ID } from '../productSearch';
 
 interface DiscoverPageProps {
   onAdd: (product: Product) => void;
@@ -17,7 +18,7 @@ export function DiscoverPage({ onAdd }: DiscoverPageProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('all');
-  const [categorySearch, setCategorySearch] = useState('');
+  const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
     void api.getProducts().then(setProducts).catch((reason: unknown) => {
@@ -25,12 +26,21 @@ export function DiscoverPage({ onAdd }: DiscoverPageProps) {
     }).finally(() => setLoading(false));
   }, []);
 
+  // Set by the search icon on other pages.
+  const { state, pathname } = useLocation();
+  const navigate = useNavigate();
+  const searching = Boolean((state as { search?: boolean } | null)?.search);
+  useEffect(() => {
+    if (!searching) return;
+    openSearchBox();
+    // Done, so that refreshing the page does not jump here again.
+    navigate(pathname, { replace: true, state: null });
+  }, [searching, pathname, navigate]);
+
   const categories = [...new Set(products.map((product) => product.category))].sort();
-  const normalizedCategorySearch = categorySearch.trim().toLocaleLowerCase();
   const filteredProducts = products.filter((product) => {
     const matchesSelection = selectedCategory === 'all' || product.category === selectedCategory;
-    const matchesSearch = product.category.toLocaleLowerCase().includes(normalizedCategorySearch);
-    return matchesSelection && matchesSearch;
+    return matchesSelection && matchesSearch(product, search);
   });
 
   return (
@@ -50,11 +60,12 @@ export function DiscoverPage({ onAdd }: DiscoverPageProps) {
           <div><span className="eyebrow">{t.discover.eyebrow}</span><h2>{t.discover.title}</h2></div>
           <div className="discover-tools">
             <label className="category-search">
-              <span>{t.discover.searchCategory}</span>
+              <span>{t.discover.search}</span>
               <input
                 type="search"
-                value={categorySearch}
-                onChange={(event) => setCategorySearch(event.target.value)}
+                id={SEARCH_BOX_ID}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
                 placeholder={t.discover.searchPlaceholder}
               />
             </label>
@@ -77,7 +88,7 @@ export function DiscoverPage({ onAdd }: DiscoverPageProps) {
           <p className="no-orders">
             {products.length === 0
               ? t.discover.none
-              : t.discover.noneInCategory}
+              : search.trim() ? t.discover.noneFound : t.discover.noneInCategory}
           </p>
         )}
         <div className="maker-callout">

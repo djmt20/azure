@@ -6,6 +6,7 @@ import { api } from '../api/index';
 import type { MarketplaceUser } from '../api/types';
 import { useCartCount } from '../cartCount';
 import { useI18n } from '../i18n';
+import { openSearchBox } from '../productSearch';
 import { LanguageButton } from './LanguageButton';
 
 interface LayoutProps {
@@ -45,7 +46,7 @@ export function Layout({ user, onLogout }: LayoutProps) {
         </Link>
         <div className="header-actions">
           <LanguageButton />
-          <Button appearance="subtle" icon={<Search24Regular />} className="header-search" aria-label={t.nav.search} onClick={() => navigate('/#products')} />
+          <Button appearance="subtle" icon={<Search24Regular />} className="header-search" aria-label={t.nav.search} onClick={() => { if (!openSearchBox()) navigate('/', { state: { search: true } }); }} />
           <Button as="a" href="/cart" appearance="subtle" icon={<span className="cart-icon"><Cart24Regular />{cartCount > 0 && <span className="cart-count">{cartCount > 99 ? '99+' : cartCount}</span>}</span>} aria-label={t.nav.viewCart(cartCount)} />
           {user ? (
             <button className="avatar-button" onClick={onLogout} title={t.nav.signOut(user.name)}>
