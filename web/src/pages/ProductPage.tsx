@@ -63,19 +63,21 @@ export function ProductPage({ onAdd }: ProductPageProps) {
             <span className="maker-avatar">{product.seller.slice(0, 2).toUpperCase()}</span>
             <div><strong>{t.product.madeBy(product.seller)}</strong></div>
           </div>
-          {product.options.map((option, index) => (
-            <div className="purchase-row variant-row" key={option.name}>
-              <label htmlFor={`option-${index}`}>{option.name}</label>
-              <select id={`option-${index}`} value={choice[index] ?? ''} onChange={(event) => { const value = event.target.value; setChoice((current) => current.map((old, position) => (position === index ? value : old))); }}>
-                {option.values.map((value) => <option key={value} value={value}>{available(index, value) ? value : t.product.soldOut(value)}</option>)}
+          <div className="purchase-options">
+            {product.options.map((option, index) => (
+              <div className="purchase-row variant-row" key={option.name}>
+                <label htmlFor={`option-${index}`}>{option.name}</label>
+                <select id={`option-${index}`} value={choice[index] ?? ''} onChange={(event) => { const value = event.target.value; setChoice((current) => current.map((old, position) => (position === index ? value : old))); }}>
+                  {option.values.map((value) => <option key={value} value={value}>{available(index, value) ? value : t.product.soldOut(value)}</option>)}
+                </select>
+              </div>
+            ))}
+            <div className="purchase-row">
+              <label htmlFor="quantity">{t.product.quantity}</label>
+              <select id="quantity" disabled={!inStock} value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>
+                {[1, 2, 3].map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
             </div>
-          ))}
-          <div className="purchase-row">
-            <label htmlFor="quantity">{t.product.quantity}</label>
-            <select id="quantity" disabled={!inStock} value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>
-              {[1, 2, 3].map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
           </div>
           {inStock
             ? <Button appearance="primary" icon={<AddRegular />} onClick={() => onAdd(product, quantity, variant?.id)}>{t.product.add}</Button>
