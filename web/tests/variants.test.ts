@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Product, SellerProductInput } from '../src/api/types';
 import { variantInput, variantRowsFor } from '../src/components/VariantEditor';
 import { en } from '../src/i18n/en';
-import { combinations, findVariant, firstChoice, priceRange } from '../src/variants';
+import { combinations, findVariant, firstChoice, priceRange, productPath } from '../src/variants';
 import { combinations as sharedCombinations } from '../../shared/variants';
 
 const suit = {
@@ -28,6 +28,15 @@ describe('product variants on the website', () => {
     expect(findVariant(suit, ['M', 'Red'])?.id).toBe('c');
     expect(priceRange(suit)).toEqual([40, 45]);
     expect(priceRange({ price: 9, variants: [] } as unknown as Product)).toEqual([9, 9]);
+  });
+
+  it('starts on the variant a cart or checkout link names, even when sold out', () => {
+    expect(productPath('suit', 'c')).toBe('/products/suit?variant=c');
+    expect(productPath('suit')).toBe('/products/suit');
+    expect(firstChoice(suit, 'c')).toEqual(['M', 'Red']);
+    expect(firstChoice(suit, 'a')).toEqual(['S', 'Red']);
+    expect(firstChoice(suit, 'gone')).toEqual(['S', 'Blue']);
+    expect(firstChoice(suit, null)).toEqual(['S', 'Blue']);
   });
 
   it('turns what the seller typed into variants, keeping known prices and starting new ones at the product price', () => {

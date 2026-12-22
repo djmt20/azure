@@ -24,6 +24,12 @@ export function priceRange(product: Product): [number, number] {
   return [Math.min(...prices), Math.max(...prices)];
 }
 
-/** What to select first: the first combination in stock, or else the first one. */
-export const firstChoice = (product: Product): string[] =>
-  (product.variants.find(({ inventory }) => inventory > 0) ?? product.variants[0])?.values ?? [];
+/** A product's page; with a variant, such as a cart line's, the page starts on that choice. */
+export const productPath = (slug: string, variantId?: string) =>
+  `/products/${slug}${variantId ? `?variant=${encodeURIComponent(variantId)}` : ''}`;
+
+/** What to select first: the variant asked for, else the first combination in stock, else the first one. */
+export const firstChoice = (product: Product, variantId?: string | null): string[] =>
+  (product.variants.find(({ id }) => id === variantId)
+    ?? product.variants.find(({ inventory }) => inventory > 0)
+    ?? product.variants[0])?.values ?? [];
