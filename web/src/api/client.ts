@@ -124,6 +124,8 @@ function mapProduct(
     image: product.imageUrl ?? '',
     imageAlt: product.name,
     category: product.category,
+    shortDescription: product.shortDescription ?? '',
+    shortDescriptionFr: product.shortDescriptionFr ?? undefined,
     description: product.description,
     descriptionFr: product.descriptionFr ?? undefined,
     inventory: product.inventory,

@@ -60,12 +60,12 @@ app.http('createSellerProduct', {
     // Products belong to the platform; metadata links each one to its seller's connected account.
     const stripeProduct = await stripeOperation(() => getStripeClient().products.create({
       name: input.name,
-      description: input.description || undefined,
+      description: input.shortDescription || input.description || undefined,
       default_price_data: { unit_amount: Math.round(input.price * 100), currency: seller.currency },
       metadata: { marketplace_product_id: productId, marketplace_seller_id: seller.id, connected_account_id: seller.stripeAccountId! },
     }, { idempotencyKey: `product-${productId}` }));
     const now = new Date().toISOString();
-    const descriptionFr = await frenchDescription(input.description);
+    const [descriptionFr, shortDescriptionFr] = await Promise.all([frenchDescription(input.description), frenchDescription(input.shortDescription)]);
     const product = await database.transaction(async (trx) => {
       const created = await trx.create<Product>('products', {
         id: productId,
@@ -74,6 +74,7 @@ app.http('createSellerProduct', {
         ...input,
         optionNames: options.map(({ name }) => name),
         descriptionFr,
+        shortDescriptionFr,
         imageUrl: input.imageUrl || undefined,
         isActive: true,
         createdAt: now,
@@ -114,16 +115,22 @@ app.http('updateSellerProduct', {
         defaultPrice = price.id;
       }
       await stripeOperation(() => stripeClient.products.update(product.stripeProductId!, {
-        name: input.name, description: input.description, ...(defaultPrice ? { default_price: defaultPrice } : {}),
+        name: input.name, description: input.shortDescription || input.description, ...(defaultPrice ? { default_price: defaultPrice } : {}),
       }));
     }
-    const sameDescription = product.description === input.description && product.descriptionFr;
-    const descriptionFr = sameDescription ? product.descriptionFr : await frenchDescription(input.description);
+    // Each description is translated again only when it changed.
+    const french = (text: string, before: string | undefined, translation: string | null | undefined) =>
+      ((before ?? '') === text && translation ? translation : frenchDescription(text));
+    const [descriptionFr, shortDescriptionFr] = await Promise.all([
+      french(input.description, product.description, product.descriptionFr),
+      french(input.shortDescription, product.shortDescription, product.shortDescriptionFr),
+    ]);
     const updated = await database.transaction(async (trx) => {
       const saved = await trx.update<Product>('products', id, {
         ...input,
         optionNames: options.map(({ name }) => name),
         descriptionFr,
+        shortDescriptionFr,
         imageUrl: input.imageUrl || undefined,
       });
       await saveVariants(trx, id, variants);

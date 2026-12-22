@@ -59,24 +59,29 @@ export async function frenchDescription(description: string, timeoutMs?: number)
   }
 }
 
+/** Each text a seller writes about a product, with where its French goes. */
+const TRANSLATED = [['description', 'descriptionFr'], ['shortDescription', 'shortDescriptionFr']] as const;
+
 /** Translates descriptions that have no French yet: older products, and any that failed when they were saved. */
 export async function translateMissingDescriptions(database: IDatabaseService): Promise<number> {
   if (!process.env.TRANSLATION_ENDPOINT || !process.env.TRANSLATION_DEPLOYMENT) return 0;
   const products = await database.findAll<Product>('products', { filter: { isActive: true } });
-  const waiting = products.filter((product) => product.description?.trim() && !product.descriptionFr).slice(0, MAX_PER_RUN);
+  const waiting = products.flatMap((product) => TRANSLATED
+    .filter(([field, french]) => product[field]?.trim() && !product[french])
+    .map(([field, french]) => ({ id: product.id, field, french, text: product[field]! }))).slice(0, MAX_PER_RUN);
   let translated = 0;
   let failures = 0;
-  for (const { id, description } of waiting) {
-    const descriptionFr = await frenchDescription(description, JOB_TIMEOUT_MS);
-    if (!descriptionFr) {
+  for (const { id, field, french, text } of waiting) {
+    const translation = await frenchDescription(text, JOB_TIMEOUT_MS);
+    if (!translation) {
       failures += 1;
       if (failures === MAX_FAILURES) break;
       continue;
     }
     // The seller may have changed the text in the meantime.
     const current = await database.findById<Product>('products', id);
-    if (current?.description !== description || current.descriptionFr) continue;
-    await database.update<Product>('products', id, { descriptionFr });
+    if (current?.[field] !== text || current[french]) continue;
+    await database.update<Product>('products', id, { [french]: translation });
     translated += 1;
   }
   return translated;

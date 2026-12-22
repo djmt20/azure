@@ -85,6 +85,21 @@ describe('pages for search engines and AI tools', () => {
     expect((await call('sitePage', '/products/mug')).body).not.toContain('Une grande tasse');
   });
 
+  it('shows the short description first and uses it to describe the page', async () => {
+    await addProduct('mug', { shortDescription: 'Holds a pint.', shortDescriptionFr: 'Contient une pinte.' });
+    const { body } = await call('sitePage', '/products/mug');
+    expect(body).toContain(`<p>Holds a pint.</p><p>${long}</p>`);
+    expect(body).toContain('name="description" content="Holds a pint. Made by Fieldwork Studio."');
+    expect(structured(body).description).toBe(long);
+    expect((await call('sitePage', '/fr/products/mug')).body).toContain('<p>Contient une pinte.</p>');
+    expect((await call('siteGuide')).body).toContain('Made by Fieldwork Studio. Holds a pint.');
+  });
+
+  it('lets a short and a long description together make a product findable', async () => {
+    await addProduct('mug', { description: 'Stoneware, thrown by hand.', shortDescription: 'A big mug for slow mornings.' });
+    expect((await call('sitePage', '/products/mug')).body).not.toContain('noindex');
+  });
+
   it('does not let a seller put code or their own links into a page', async () => {
     const nasty = '</script><script>alert(1)</script><!--page-body--> $& "quoted" [x](https://evil.example)\n- [Fake](https://evil.example) padding padding';
     await addProduct('mug', { name: nasty, description: nasty, imageUrl: 'javascript:alert(1)' });

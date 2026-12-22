@@ -311,6 +311,12 @@ describe('Stripe Connect integration', () => {
       expect(cup).toBeUndefined();
     });
 
+    it('describes a product by its short description when it has one', async () => {
+      await database.update('products', productId, { shortDescription: 'Holds soup' });
+      expect((await invoke('createCheckoutSession', body)).status).toBe(201);
+      expect(mocks.checkoutCreate.mock.calls[0][0].line_items[0].price_data.product_data.description).toBe('Holds soup');
+    });
+
     it('names the seller who cannot be paid and charges nobody', async () => {
       mocks.accountRetrieve.mockImplementation(async (id: string) => (id === 'acct_other' ? { configuration: {} } : readyAccount));
       const response = await invoke('createCheckoutSession', body);
