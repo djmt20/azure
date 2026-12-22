@@ -157,7 +157,9 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .checkout-summary { position: sticky; top: 24px; padding: 22px; border-radius: 8px; }
 .checkout-summary > .eyebrow { display: block; margin-bottom: 14px; }
 .checkout-summary-item { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto auto; align-items: center; gap: 11px; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
-.checkout-summary-item img { width: 58px; height: 58px; border-radius: 6px; object-fit: cover; background: var(--sunken); }
+.checkout-summary-image { display: block; border-radius: 6px; }
+.checkout-summary-image:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.checkout-summary-item img { display: block; width: 58px; height: 58px; border-radius: 6px; object-fit: cover; background: var(--sunken); }
 .checkout-summary-item strong, .checkout-summary-item small { display: block; }
 .checkout-summary-item strong { overflow-wrap: anywhere; }
 .checkout-summary-item small { margin-top: 3px; color: var(--muted); }
