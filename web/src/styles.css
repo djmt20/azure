@@ -132,8 +132,10 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .purchase-row { display: flex; align-items: center; gap: 15px; margin-bottom: 13px; font-weight: 650; }
 .purchase-row select { width: 80px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--raised); }
 .product-detail-info > button { width: 100%; min-height: 42px; }
-/* Values such as "Indigo (sold out)" need room. */
-.variant-row select { width: auto; min-width: 80px; max-width: 100%; }
+/* Labels share one column and boxes another, so the boxes line up and match the widest, such as "Indigo (sold out)". */
+.purchase-options { display: grid; grid-template-columns: max-content minmax(80px, max-content); align-items: center; gap: 13px 15px; margin-bottom: 13px; }
+.purchase-options .purchase-row { display: contents; }
+.purchase-options select { width: 100%; min-width: 0; }
 .purchase-row select:disabled { opacity: .55; cursor: not-allowed; }
 .out-of-stock { margin: 0; padding: 11px 16px; border: 1px solid var(--border); border-radius: 7px; background: var(--sunken); color: var(--brand-deep); font-weight: 650; text-align: center; }
 .shipping-note { margin: 11px 0 0; text-align: center; color: var(--muted); font-size: 11px; }
