@@ -130,7 +130,8 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .seller-note > div { display: flex; flex-direction: column; }
 .seller-note .muted { font-size: 12px; }
 .purchase-row { display: flex; align-items: center; gap: 15px; margin-bottom: 13px; font-weight: 650; }
-.purchase-row select { width: 80px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--raised); }
+/* Our own chevron, centred top to bottom with room on the right, in place of the browser's, which sits against the edge. */
+.purchase-row select { appearance: none; width: 80px; height: 38px; padding: 0 32px 0 11px; border: 1px solid var(--border); border-radius: 7px; background: var(--raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23362e27' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center / 12px 8px; color: var(--ink); line-height: normal; cursor: pointer; }
 .product-detail-info > button { width: 100%; min-height: 42px; }
 /* Labels share one column and boxes another, so the boxes line up and match the widest, such as "Indigo (sold out)". */
 .purchase-options { display: grid; grid-template-columns: max-content minmax(80px, max-content); align-items: center; gap: 13px 15px; margin-bottom: 13px; }
