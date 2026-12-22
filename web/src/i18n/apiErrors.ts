@@ -5,6 +5,7 @@
  */
 export const frenchApiErrors: Record<string, string> = {
   'Invalid email or password': 'Courriel ou mot de passe incorrect.',
+  'This reset link has expired or was already used. Ask for a new one.': 'Ce lien de réinitialisation a expiré ou a déjà servi. Demandez-en un nouveau.',
   'An account with this email already exists': 'Un compte existe déjà avec ce courriel.',
   'Authentication required': 'Connectez-vous pour continuer.',
   'Invalid access token': 'Votre session n’est plus valide. Reconnectez-vous.',

@@ -32,6 +32,7 @@ export interface EmailWording {
   refundApproved(order: OrderSummary, refund: { amount: number; payoutTakenBack: boolean; cancelled: boolean }): EmailText;
   refundDeclined(order: OrderSummary): EmailText;
   stuckPayouts(payouts: StuckPayout[], link: string): EmailText;
+  passwordReset(link: string, minutes: number): EmailText;
 }
 
 const reference = ({ id }: OrderSummary) => id.slice(0, 8);
@@ -44,6 +45,10 @@ const enOrder = (order: OrderSummary) => [
 ].join('\n');
 
 const en: EmailWording = {
+  passwordReset: (link, minutes) => ({
+    subject: 'Reset your Hearth & Hand password',
+    text: `Someone asked to reset the password for your Hearth & Hand account. To choose a new one, open this link within ${minutes} minutes:\n\n${link}\n\nThe link works once. If you didn’t ask, you can ignore this email: your password stays the same.\n`,
+  }),
   refundRequested: (order, seller = 'A seller') => ({
     subject: `Refund request for order ${reference(order)}`,
     text: `${seller} has asked to refund an order. Nothing is refunded until you approve it.\n\n${enOrder(order)}\n\nSign in as an admin to approve or decline it:\n${order.link}\n`,
@@ -89,6 +94,10 @@ export const frenchPayoutReasons: Record<string, string> = {
 };
 
 const fr: EmailWording = {
+  passwordReset: (link, minutes) => ({
+    subject: 'Réinitialiser votre mot de passe Hearth & Hand',
+    text: `Quelqu’un a demandé à réinitialiser le mot de passe de votre compte Hearth & Hand. Pour en choisir un nouveau, ouvrez ce lien d’ici ${minutes}\u00a0minutes\u00a0:\n\n${link}\n\nLe lien ne fonctionne qu’une fois. Si vous n’avez rien demandé, ignorez ce courriel\u00a0: votre mot de passe reste le même.\n`,
+  }),
   refundRequested: (order, seller = 'Un vendeur') => ({
     subject: `Demande de remboursement pour la commande ${reference(order)}`,
     text: `${seller} demande le remboursement d’une commande. Rien n’est remboursé tant que vous ne l’avez pas approuvé.\n\n${frOrder(order)}\n\nConnectez-vous comme administrateur pour approuver ou refuser la demande\u00a0:\n${order.link}\n`,

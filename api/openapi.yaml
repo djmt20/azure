@@ -46,6 +46,39 @@ paths:
         '200': { description: Language saved }
         '401': { description: Authentication required }
         '422': { description: Unsupported language }
+  /auth/password-reset:
+    post:
+      summary: Email a link to reset the password; the answer is the same whether or not the account exists
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+                language: { type: string, enum: [en, fr] }
+      responses:
+        '202': { description: Accepted }
+        '422': { description: Invalid email }
+  /auth/password-reset/confirm:
+    post:
+      summary: Set a new password with the code from the emailed link, and sign in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 12, maxLength: 128 }
+      responses:
+        '200': { description: Password changed; a new session }
+        '400': { description: The link has expired or was already used }
+        '422': { description: Password too short }
   /sellers:
     post:
       security: [{ bearerAuth: [] }]

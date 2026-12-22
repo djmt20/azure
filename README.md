@@ -153,9 +153,13 @@ For local development set `VITE_API_PROXY_TARGET=http://localhost:7071` when sta
 
 ## Emails
 
-Every admin is emailed when a seller asks for a refund, and the seller is emailed when it is approved or declined. Admins are also emailed about sellers who could not be paid. Buyers are not emailed. If an email fails, the problem is logged and the refund is unaffected, so the dashboard is always the full list.
+Every admin is emailed when a seller asks for a refund, and the seller is emailed when it is approved or declined. Admins are also emailed about sellers who could not be paid. Anyone with an account can ask for a link to reset their password, from **Forgot your password?** on the sign-in page; buyers get no other emails. If an email fails, the problem is logged and the refund is unaffected, so the dashboard is always the full list.
 
 Emails go through Azure Communication Services, using the API's managed identity. `infra/modules/email.bicep` creates the service and an Azure-provided sender address, which has low sending limits. Set its outputs on the function app as `EMAIL_ENDPOINT` and `EMAIL_FROM`. Without both settings, as in local development, no email is sent.
+
+## Password Reset
+
+The sign-in page links to `/forgot-password`, which emails a link to `/reset-password?token=…` (`POST /api/auth/password-reset`). It answers the same whether or not the email has an account. Each link works once, for 60 minutes, and an account gets at most 3 links an hour. Only a SHA-256 hash of each link's code is stored, in `password_resets`. Setting a new password (`POST /api/auth/password-reset/confirm`) uses up every open link for the account and signs the person in. Sessions signed in before the reset keep working until they expire, within an hour. Admin passwords are not reset this way.
 
 ## Database Schema
 

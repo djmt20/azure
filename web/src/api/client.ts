@@ -218,6 +218,26 @@ export const liveClient = {
     return user;
   },
 
+  /** Asks for an emailed link to reset the password. The answer is the same whether or not the account exists. */
+  async requestPasswordReset(email: string, language: Language): Promise<void> {
+    await request<{ sent: boolean }>('/auth/password-reset', {
+      method: 'POST',
+      body: JSON.stringify({ email, language }),
+    });
+  },
+
+  /** Sets a new password with the code from the emailed link, and signs in with it. */
+  async resetPassword(token: string, password: string): Promise<MarketplaceUser> {
+    const response = await request<LoginResponse>('/auth/password-reset/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ token, password }),
+    });
+    sessionStorage.setItem(TOKEN_KEY, response.token);
+    const user = mapUser(response.user);
+    saveUser(user);
+    return user;
+  },
+
   async createAccount(input: CreateAccountInput): Promise<MarketplaceUser> {
     const body = {
       email: input.email,

@@ -18,6 +18,18 @@ export const loginSchema = z.object({
 
 export const languageSchema = z.object({ language: z.enum(['en', 'fr']) }).strict();
 
+/** Asks for an emailed link to reset a password, in the language the person is reading the site in. */
+export const passwordResetRequestSchema = z.object({
+  email: emailSchema,
+  language: z.enum(['en', 'fr']).optional(),
+}).strict();
+
+/** The code from the emailed link, and the new password, which follows the same rule as a new account's. */
+export const passwordResetSchema = z.object({
+  token: z.string().min(20).max(200),
+  password: registerSchema.shape.password,
+}).strict();
+
 export const createSellerSchema = z.object({
   displayName: z.string().trim().min(1).max(100),
   bio: z.string().trim().max(2000).default(''),
@@ -123,6 +135,7 @@ export const emptyQuerySchema = z.object({}).strict();
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type PasswordResetInput = z.infer<typeof passwordResetSchema>;
 export type CreateSellerInput = z.infer<typeof createSellerSchema>;
 export type ProductSearchInput = z.infer<typeof productSearchSchema>;
 export type AddCartItemInput = z.infer<typeof addCartItemSchema>;

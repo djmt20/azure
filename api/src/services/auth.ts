@@ -1,13 +1,25 @@
-import { createHmac, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { HttpRequest } from '@azure/functions';
-import type { LoginInput, RegisterInput } from '../../../shared/schemas/validation.js';
-import type { AdminUser, PublicUser, User } from '../../../shared/types/entities.js';
-import { ConflictError, UnauthorizedError } from '../errors/errorTypes.js';
+import type { LoginInput, PasswordResetInput, RegisterInput } from '../../../shared/schemas/validation.js';
+import type { AdminUser, PasswordReset, PublicUser, User } from '../../../shared/types/entities.js';
+import { BadRequestError, ConflictError, UnauthorizedError } from '../errors/errorTypes.js';
 import type { IDatabaseService } from './database.js';
 
 const scrypt = promisify(scryptCallback);
 const TOKEN_TTL_SECONDS = 60 * 60;
+/** How long an emailed link to reset a password works. */
+export const RESET_TTL_MINUTES = 60;
+/** More links than this in an hour are not sent, so nobody can fill a mailbox with them. */
+const MAX_RESETS_PER_HOUR = 3;
+
+const hashResetToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16).toString('hex');
+  const derivedKey = await scrypt(password, salt, 64) as Buffer;
+  return `${salt}:${derivedKey.toString('hex')}`;
+}
 
 export interface AuthenticatedUser {
   id: string;
@@ -21,6 +33,10 @@ export interface IAuthService {
   register(input: RegisterInput): Promise<PublicUser>;
   login(input: LoginInput): Promise<{ user: PublicUser; token: string; expiresIn: number }>;
   authenticate(request: HttpRequest): AuthenticatedUser;
+  /** A new link's code for this email's account, or null when there is no account or too many links were asked for. */
+  startPasswordReset(email: string): Promise<{ user: User; token: string } | null>;
+  /** Sets the new password, uses up the link and every other one for the account, and signs the person in. */
+  resetPassword(input: PasswordResetInput): Promise<{ user: PublicUser; token: string; expiresIn: number }>;
 }
 
 function publicUser(user: User): PublicUser {
@@ -63,9 +79,7 @@ export class JwtAuthService implements IAuthService {
   async register(input: RegisterInput): Promise<PublicUser> {
     const existing = await this.database.findOne<User>('users', { email: input.email });
     if (existing) throw new ConflictError('An account with this email already exists');
-    const salt = randomBytes(16).toString('hex');
-    const derivedKey = await scrypt(input.password, salt, 64) as Buffer;
-    const passwordHash = `${salt}:${derivedKey.toString('hex')}`;
+    const passwordHash = await hashPassword(input.password);
     const now = new Date().toISOString();
     const user = await this.database.create<User>('users', {
       id: randomUUID(),
@@ -143,6 +157,43 @@ export class JwtAuthService implements IAuthService {
     } catch {
       throw new UnauthorizedError('Invalid or expired access token');
     }
+  }
+
+  async startPasswordReset(email: string): Promise<{ user: User; token: string } | null> {
+    // Admin accounts are not reset by email.
+    const user = await this.database.findOne<User>('users', { email });
+    if (!user) return null;
+    const hourAgo = Date.now() - 60 * 60 * 1000;
+    const recent = (await this.database.findAll<PasswordReset>('passwordResets', { filter: { userId: user.id } }))
+      .filter(({ createdAt }) => new Date(createdAt).getTime() > hourAgo);
+    if (recent.length >= MAX_RESETS_PER_HOUR) return null;
+    const token = randomBytes(32).toString('base64url');
+    await this.database.create<PasswordReset>('passwordResets', {
+      id: randomUUID(),
+      userId: user.id,
+      tokenHash: hashResetToken(token),
+      expiresAt: new Date(Date.now() + RESET_TTL_MINUTES * 60 * 1000).toISOString(),
+      usedAt: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    return { user, token };
+  }
+
+  async resetPassword({ token, password }: PasswordResetInput): Promise<{ user: PublicUser; token: string; expiresIn: number }> {
+    const reset = await this.database.findOne<PasswordReset>('passwordResets', { tokenHash: hashResetToken(token) });
+    const user = reset && !reset.usedAt && new Date(reset.expiresAt).getTime() > Date.now()
+      ? await this.database.findById<User>('users', reset.userId)
+      : null;
+    if (!reset || !user) throw new BadRequestError('This reset link has expired or was already used. Ask for a new one.');
+    const passwordHash = await hashPassword(password);
+    const usedAt = new Date().toISOString();
+    await this.database.transaction(async (trx) => {
+      await trx.update<User>('users', user.id, { passwordHash });
+      const open = await trx.findAll<PasswordReset>('passwordResets', { filter: { userId: user.id, usedAt: null } });
+      for (const { id } of open) await trx.update<PasswordReset>('passwordResets', id, { usedAt });
+    });
+    return this.login({ email: user.email, password });
   }
 
   private async verifyPassword(password: string, storedHash: string): Promise<boolean> {
