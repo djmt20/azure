@@ -47,12 +47,28 @@ export interface Product {
   slug: string;
   name: string;
   description: string;
+  /** Such as Size and Colour. Empty when the product has no variants. */
+  optionNames?: string[];
   /** Translated by the API. Empty until then, or when there is no description. */
   descriptionFr?: string | null;
   category: string;
   price: number;
   inventory: number;
   imageUrl?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One combination of a product's option values, with its own price and stock. */
+export interface ProductVariant {
+  id: string;
+  productId: string;
+  /** One value for each of the product's option names, in the same order. */
+  optionValues: string[];
+  price: number;
+  inventory: number;
+  position: number;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -69,6 +85,7 @@ export interface CartItem {
   id: string;
   cartId: string;
   productId: string;
+  variantId?: string | null;
   quantity: number;
   createdAt: string;
   updatedAt: string;
@@ -111,6 +128,9 @@ export interface OrderItem {
   orderId: string;
   productId: string;
   productName: string;
+  variantId?: string | null;
+  /** Such as "Size: M, Colour: Red", as the buyer saw it. */
+  variantLabel?: string | null;
   unitPrice: number;
   quantity: number;
 }

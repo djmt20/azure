@@ -1,6 +1,7 @@
 import type Stripe from 'stripe';
-import type { Order, OrderItem, Product } from '../../../shared/types/entities.js';
+import type { Order, OrderItem } from '../../../shared/types/entities.js';
 import { ConflictError } from '../errors/errorTypes.js';
+import { changeStock } from './variants.js';
 import { getLogger } from '../logger.js';
 import type { IDatabaseService } from './database.js';
 import { isMissingInStripe } from './payments.js';
@@ -123,8 +124,7 @@ async function recordRefund(database: IDatabaseService, orderId: string, refund:
       const unshipped = order.status === 'pending' || order.status === 'processing';
       if (unshipped) {
         for (const item of await trx.findAll<OrderItem>('orderItems', { filter: { orderId } })) {
-          const product = await trx.findById<Product>('products', item.productId);
-          if (product) await trx.update<Product>('products', product.id, { inventory: product.inventory + item.quantity });
+          await changeStock(trx, item.productId, item.variantId, item.quantity);
         }
       }
       return (await trx.update<Order>('orders', orderId, {

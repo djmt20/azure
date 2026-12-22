@@ -1,6 +1,14 @@
-import type { OrderStatus, UserRole } from '@marketplace/shared';
+import type { OrderStatus, ProductOption, UserRole } from '@marketplace/shared';
 
-export type { OrderStatus, UserRole };
+export type { OrderStatus, ProductOption, UserRole };
+
+/** One combination of a product's option values, such as M and Red, with its own price and stock. */
+export interface ProductVariant {
+  id: string;
+  values: string[];
+  price: number;
+  inventory: number;
+}
 
 export interface Product {
   id: string;
@@ -14,7 +22,10 @@ export interface Product {
   category: string;
   description: string;
   descriptionFr?: string;
+  /** With variants, the lowest price and the total stock. */
   inventory: number;
+  options: ProductOption[];
+  variants: ProductVariant[];
 }
 
 export interface SellerProductInput {
@@ -25,10 +36,16 @@ export interface SellerProductInput {
   price: number;
   inventory: number;
   imageUrl: string;
+  options: ProductOption[];
+  variants: Array<Omit<ProductVariant, 'id'>>;
 }
 
 export interface CartItem {
+  /** With a variant, its price and stock replace the product's. */
   product: Product;
+  variantId?: string;
+  /** Such as "Size: M, Colour: Red". */
+  variantLabel?: string;
   quantity: number;
   lineTotal: number;
 }

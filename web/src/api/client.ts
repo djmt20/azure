@@ -24,6 +24,8 @@ import type {
   MarketplaceUser,
   OrderLabel,
   Product,
+  ProductOption,
+  ProductVariant,
   SellerDashboardData,
   SellerCountry,
   SellerPaymentOnboarding,
@@ -31,6 +33,7 @@ import type {
   SellerProductInput,
   ShopperOrder,
 } from './types';
+import { lineName } from '../variants';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
 const TOKEN_KEY = 'hh-marketplace-access-token';
@@ -104,8 +107,10 @@ function getStoredUser(): MarketplaceUser | null {
   return null;
 }
 
+type ProductWithVariants = EntityProduct & { sellerName?: string; options?: ProductOption[]; variants?: ProductVariant[] };
+
 function mapProduct(
-  product: EntityProduct & { sellerName?: string },
+  product: ProductWithVariants,
 ): Product {
   return {
     id: product.id,
@@ -120,8 +125,16 @@ function mapProduct(
     description: product.description,
     descriptionFr: product.descriptionFr ?? undefined,
     inventory: product.inventory,
+    options: product.options ?? [],
+    variants: product.variants ?? [],
   };
 }
+
+const cartLinePath = (productId: string, variantId?: string) =>
+  `/cart/items/${encodeURIComponent(productId)}${variantId ? `?variantId=${encodeURIComponent(variantId)}` : ''}`;
+
+type OrderLine = { productName: string; variantLabel?: string | null; quantity: number };
+const describeLines = (items: OrderLine[]) => items.map((item) => `${lineName(item.productName, item.variantLabel)} × ${item.quantity}`).join(', ');
 
 function mapStatus({ status, paymentStatus, refundRequestedAt }: Order): OrderLabel {
   if (paymentStatus === 'refunded') return 'Refunded';
@@ -139,7 +152,9 @@ function mapCart(response: {
     id: string;
     total: number;
     items: Array<{
-      product: EntityProduct & { sellerName?: string };
+      product: ProductWithVariants;
+      variantId?: string | null;
+      variantLabel?: string | null;
       quantity: number;
       lineTotal: number;
     }>;
@@ -151,6 +166,8 @@ function mapCart(response: {
     total: response.cart.total,
     items: response.cart.items.map((item) => ({
       product: mapProduct(item.product),
+      variantId: item.variantId ?? undefined,
+      variantLabel: item.variantLabel ?? undefined,
       quantity: item.quantity,
       lineTotal: item.lineTotal,
     })),
@@ -223,7 +240,7 @@ export const liveClient = {
     let total: number;
     do {
       const response = await request<ProductListResponse & {
-        items: Array<EntityProduct & { sellerName: string }>;
+        items: ProductWithVariants[];
       }>(`/products?limit=100&offset=${products.length}`);
       products.push(...response.items.map(mapProduct));
       total = response.total;
@@ -235,7 +252,7 @@ export const liveClient = {
   async getProduct(slug: string): Promise<Product | undefined> {
     try {
       const response = await request<ProductDetailResponse & {
-        product: EntityProduct & { sellerName?: string };
+        product: ProductWithVariants;
       }>(`/products/${encodeURIComponent(slug)}`);
       return mapProduct(response.product);
     } catch (error) {
@@ -249,25 +266,25 @@ export const liveClient = {
     return mapCart(response);
   },
 
-  async addToCart(product: Product, quantity: number): Promise<Cart> {
+  async addToCart(product: Product, quantity: number, variantId?: string): Promise<Cart> {
     const response = await request<{ cart: Parameters<typeof mapCart>[0]['cart'] }>('/cart/items', {
       method: 'POST',
-      body: JSON.stringify({ productId: product.id, quantity }),
+      body: JSON.stringify({ productId: product.id, variantId, quantity }),
     });
     return mapCart(response);
   },
 
-  async updateCartItemQuantity(productId: string, quantity: number): Promise<Cart> {
+  async updateCartItemQuantity(productId: string, variantId: string | undefined, quantity: number): Promise<Cart> {
     const response = await request<{ cart: Parameters<typeof mapCart>[0]['cart'] }>(
-      `/cart/items/${encodeURIComponent(productId)}`,
+      cartLinePath(productId, variantId),
       { method: 'PUT', body: JSON.stringify({ quantity }) },
     );
     return mapCart(response);
   },
 
-  async removeFromCart(productId: string): Promise<Cart> {
+  async removeFromCart(productId: string, variantId?: string): Promise<Cart> {
     const response = await request<{ cart: Parameters<typeof mapCart>[0]['cart'] }>(
-      `/cart/items/${encodeURIComponent(productId)}`,
+      cartLinePath(productId, variantId),
       { method: 'DELETE' },
     );
     return mapCart(response);
@@ -282,12 +299,12 @@ export const liveClient = {
 
   async getOrders(): Promise<ShopperOrder[]> {
     const response = await request<Omit<OrderListResponse, 'items'> & {
-      items: Array<Order & { items: Array<{ productName: string; quantity: number }> }>;
+      items: Array<Order & { items: OrderLine[] }>;
     }>('/orders');
     return response.items.map((order) => ({
       id: order.id,
       date: order.createdAt,
-      items: order.items.map((item) => `${item.productName} × ${item.quantity}`).join(', '),
+      items: describeLines(order.items),
       total: order.total,
       refundedTotal: order.refundedTotal,
       status: mapStatus(order),
@@ -316,12 +333,12 @@ export const liveClient = {
   },
 
   async getSellerProducts(): Promise<Product[]> {
-    const response = await request<{ items: EntityProduct[] }>('/seller/products');
+    const response = await request<{ items: ProductWithVariants[] }>('/seller/products');
     return response.items.map(mapProduct);
   },
 
   async createSellerProduct(input: SellerProductInput): Promise<Product> {
-    const response = await request<{ product: EntityProduct }>('/seller/products', {
+    const response = await request<{ product: ProductWithVariants }>('/seller/products', {
       method: 'POST',
       body: JSON.stringify(input),
     });
@@ -329,7 +346,7 @@ export const liveClient = {
   },
 
   async updateSellerProduct(id: string, input: SellerProductInput): Promise<Product> {
-    const response = await request<{ product: EntityProduct }>(`/seller/products/${encodeURIComponent(id)}`, {
+    const response = await request<{ product: ProductWithVariants }>(`/seller/products/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
     });
@@ -345,7 +362,7 @@ export const liveClient = {
       items: Array<Order & {
         buyerName: string;
         sellerName: string;
-        items: Array<{ productName: string; quantity: number }>;
+        items: OrderLine[];
       }>;
       storefrontName: string;
     }>('/seller/orders?limit=100');
@@ -354,7 +371,7 @@ export const liveClient = {
       buyer: order.buyerName,
       seller: order.sellerName,
       total: order.total,
-      product: order.items.map((item) => `${item.productName} × ${item.quantity}`).join(', '),
+      product: describeLines(order.items),
       status: mapStatus(order),
       refundedTotal: order.refundedTotal,
     }));

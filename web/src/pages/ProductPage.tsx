@@ -7,9 +7,10 @@ import type { Product } from '../api/types';
 import { describePage, useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
 import { FREE_OVER, PER_SELLER } from '../shipping';
+import { findVariant, firstChoice, priceRange } from '../variants';
 
 interface ProductPageProps {
-  onAdd: (product: Product, quantity?: number) => void;
+  onAdd: (product: Product, quantity?: number, variantId?: string) => void;
 }
 
 export function ProductPage({ onAdd }: ProductPageProps) {
@@ -17,12 +18,14 @@ export function ProductPage({ onAdd }: ProductPageProps) {
   const { slug = 'hand-thrown-mug' } = useParams();
   const [product, setProduct] = useState<Product>();
   const [quantity, setQuantity] = useState(1);
+  const [choice, setChoice] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState('details');
   const [error, setError] = useState('');
   useEffect(() => {
     setError('');
     void api.getProduct(slug).then((value) => {
       setProduct(value);
+      setChoice(value ? firstChoice(value) : []);
       if (!value) setError(t.product.gone);
     }).catch((reason: unknown) => setError(errorText(reason, t.product.loadFailed)));
   }, [slug]);
@@ -34,7 +37,14 @@ export function ProductPage({ onAdd }: ProductPageProps) {
 
   if (!product) return <main className="page-shell">{error ? <p role="alert">{error}</p> : <PageLoading label={t.product.loading} />}</main>;
   const description = (language === 'fr' && product.descriptionFr) || product.description;
-  const inStock = product.inventory > 0;
+  const variant = product.variants.length ? findVariant(product, choice) : undefined;
+  const inStock = (variant ?? product).inventory > 0;
+  const [low, high] = priceRange(product);
+  // Until a choice is made, a product whose variants differ in price shows where its prices start.
+  const price = variant ? money(variant.price) : low === high ? money(low) : t.product.from(money(low));
+  /** Whether this value, with the choices above it, leads to anything in stock. Later choices may still change. */
+  const available = (index: number, value: string) => product.variants.some((option) => option.inventory > 0
+    && option.values[index] === value && choice.slice(0, index).every((chosen, position) => option.values[position] === chosen));
   return (
     <main className="page-shell product-page">
       <Link to="/" className="back-link">{t.product.back}</Link>
@@ -47,12 +57,20 @@ export function ProductPage({ onAdd }: ProductPageProps) {
           <Badge appearance="tint" color="brand">{product.seller}</Badge>
           <h1>{product.name}</h1>
           <Text className="muted">{product.category}</Text>
-          <p className="detail-price">{money(product.price)}</p>
+          <p className="detail-price" aria-live="polite">{price}</p>
           <p className="detail-summary">{description}</p>
           <div className="seller-note">
             <span className="maker-avatar">{product.seller.slice(0, 2).toUpperCase()}</span>
             <div><strong>{t.product.madeBy(product.seller)}</strong></div>
           </div>
+          {product.options.map((option, index) => (
+            <div className="purchase-row variant-row" key={option.name}>
+              <label htmlFor={`option-${index}`}>{option.name}</label>
+              <select id={`option-${index}`} value={choice[index] ?? ''} onChange={(event) => { const value = event.target.value; setChoice((current) => current.map((old, position) => (position === index ? value : old))); }}>
+                {option.values.map((value) => <option key={value} value={value}>{available(index, value) ? value : t.product.soldOut(value)}</option>)}
+              </select>
+            </div>
+          ))}
           <div className="purchase-row">
             <label htmlFor="quantity">{t.product.quantity}</label>
             <select id="quantity" disabled={!inStock} value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>
@@ -60,7 +78,7 @@ export function ProductPage({ onAdd }: ProductPageProps) {
             </select>
           </div>
           {inStock
-            ? <Button appearance="primary" icon={<AddRegular />} onClick={() => onAdd(product, quantity)}>{t.product.add}</Button>
+            ? <Button appearance="primary" icon={<AddRegular />} onClick={() => onAdd(product, quantity, variant?.id)}>{t.product.add}</Button>
             : <p className="out-of-stock">{t.outOfStock}</p>}
           <p className="shipping-note">{t.product.shippingNote(wholeMoney(PER_SELLER), wholeMoney(FREE_OVER))}</p>
         </div>

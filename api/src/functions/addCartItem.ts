@@ -8,6 +8,7 @@ import { httpHandler } from '../middleware/httpHandler.js';
 import { validateBody, validateQuery } from '../middleware/validateRequest.js';
 import { getOrCreateCart, listCartItems } from '../services/marketplace.js';
 import { getServices } from '../services/registry.js';
+import { resolveLine } from '../services/variants.js';
 
 app.http('addCartItem', {
   methods: ['POST'],
@@ -20,14 +21,15 @@ app.http('addCartItem', {
     const user = requireUser(request, auth);
     const product = await database.findById<Product>('products', input.productId);
     if (!product || !product.isActive) throw new NotFoundError('Product', input.productId);
+    const { variantId } = await resolveLine(database, product, input.variantId);
     const cart = await getOrCreateCart(database, user.id);
-    const existing = await database.findOne<CartItem>('cartItems', { cartId: cart.id, productId: product.id });
+    const existing = await database.findOne<CartItem>('cartItems', { cartId: cart.id, productId: product.id, variantId });
     if (existing) {
       await database.update<CartItem>('cartItems', existing.id, { quantity: existing.quantity + input.quantity });
     } else {
       const now = new Date().toISOString();
       await database.create<CartItem>('cartItems', {
-        id: randomUUID(), cartId: cart.id, productId: product.id,
+        id: randomUUID(), cartId: cart.id, productId: product.id, variantId,
         quantity: input.quantity, createdAt: now, updatedAt: now,
       });
     }

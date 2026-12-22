@@ -5,11 +5,14 @@ import type { CartItem, Product } from '../../../shared/types/entities.js';
 import { NotFoundError, ValidationError } from '../errors/errorTypes.js';
 import { requireUser } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
-import { validateBody, validateParams } from '../middleware/validateRequest.js';
+import { validateBody, validateParams, validateQuery } from '../middleware/validateRequest.js';
 import { getOrCreateCart, listCartItems } from '../services/marketplace.js';
 import { getServices } from '../services/registry.js';
+import { resolveLine } from '../services/variants.js';
 
 const productParamsSchema = z.object({ productId: z.string().uuid() });
+/** Which variant of the product, for a product that has them. */
+const lineQuerySchema = z.object({ variantId: z.string().uuid().optional() }).strict();
 
 app.http('updateCartItem', {
   methods: ['PUT'],
@@ -21,12 +24,14 @@ app.http('updateCartItem', {
     const { auth, database } = getServices();
     const user = requireUser(request, auth);
     const cart = await getOrCreateCart(database, user.id);
-    const item = await database.findOne<CartItem>('cartItems', { cartId: cart.id, productId });
+    const { variantId = null } = validateQuery(request, lineQuerySchema);
+    const item = await database.findOne<CartItem>('cartItems', { cartId: cart.id, productId, variantId });
     if (!item) throw new NotFoundError('Cart item', productId);
     const product = await database.findById<Product>('products', productId);
     if (!product) throw new NotFoundError('Product', productId);
-    if (input.quantity > item.quantity && input.quantity > product.inventory) {
-      throw new ValidationError(`Only ${product.inventory} units are available.`);
+    const { inventory } = await resolveLine(database, product, variantId);
+    if (input.quantity > item.quantity && input.quantity > inventory) {
+      throw new ValidationError(`Only ${inventory} units are available.`);
     }
     await database.update<CartItem>('cartItems', item.id, { quantity: input.quantity });
     const items = await listCartItems(database, cart.id);

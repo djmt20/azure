@@ -132,6 +132,8 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .purchase-row { display: flex; align-items: center; gap: 15px; margin-bottom: 13px; font-weight: 650; }
 .purchase-row select { width: 80px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--raised); }
 .product-detail-info > button { width: 100%; min-height: 42px; }
+/* Values such as "Indigo (sold out)" need room. */
+.variant-row select { width: auto; min-width: 80px; max-width: 100%; }
 .purchase-row select:disabled { opacity: .55; cursor: not-allowed; }
 .out-of-stock { margin: 0; padding: 11px 16px; border: 1px solid var(--border); border-radius: 7px; background: var(--sunken); color: var(--brand-deep); font-weight: 650; text-align: center; }
 .shipping-note { margin: 11px 0 0; text-align: center; color: var(--muted); font-size: 11px; }
@@ -222,6 +224,13 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .seller-form-grid textarea { resize: vertical; min-height: 94px; padding: 9px 10px; line-height: 1.5; }
 .seller-form-grid input:focus, .seller-form-grid textarea:focus { outline: 2px solid rgb(180 74 47 / 18%); border-color: var(--brand); }
 .seller-form-wide { grid-column: 1 / -1; }
+.variant-editor { display: grid; gap: 10px; min-width: 0; margin: 4px 0 0; padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: 7px; }
+.variant-editor legend { padding: 0 6px; color: #4e4740; font-size: 12px; font-weight: 700; }
+.variant-editor > button { justify-self: start; }
+.variant-option { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 10px; align-items: end; }
+.data-table.variant-table tbody th { background: none; color: var(--ink); font-size: 14px; font-weight: 650; text-align: left; text-transform: none; letter-spacing: normal; border-top: 1px solid var(--hairline); }
+.variant-table input { max-width: 140px; }
+.variant-problem { margin: 0; color: var(--brand-deep); font-weight: 650; }
 .editor-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 18px; }
 .seller-product-cell { display: flex; align-items: center; gap: 12px; min-width: 250px; }
 .seller-product-cell-button { padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
@@ -419,4 +428,19 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
   :root .page-spinner, #root:empty::before { animation: page-pulse 2s ease-in-out infinite !important; }
+}
+
+.cart-variant { display: block; margin: -4px 0 8px; color: var(--muted); }
+.product-card-choose { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 4px; color: var(--ink); font-size: 20px; }
+.product-card-choose:hover { background: var(--sunken); }
+.product-card-choose:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+@media (max-width: 560px) {
+  .variant-option { grid-template-columns: minmax(0, 1fr) auto; }
+  .variant-option label:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .variant-option button { grid-row: 1; grid-column: 2; }
+}
+/* Phones show each combination as a card, like the other tables. */
+@media (max-width: 760px) {
+  .data-table.variant-table tbody th { display: block; padding: 4px 0 6px; border: 0; }
+  .variant-table input { max-width: none; }
 }

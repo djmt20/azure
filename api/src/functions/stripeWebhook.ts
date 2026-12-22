@@ -1,7 +1,7 @@
 import { app } from '@azure/functions';
 import { randomUUID } from 'node:crypto';
 import type Stripe from 'stripe';
-import type { CartItem, Order, OrderItem, Product, ShippingAddress } from '../../../shared/types/entities.js';
+import type { CartItem, Order, OrderItem, ShippingAddress } from '../../../shared/types/entities.js';
 import { BadRequestError, NotFoundError } from '../errors/errorTypes.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { getServices } from '../services/registry.js';
@@ -9,6 +9,7 @@ import { getConnectWebhookSecret, getPublicAppUrl, getStripeClient, getWebhookSe
 import { agreedPayouts, paySellers } from '../services/payouts.js';
 import { markRefundRejected } from '../services/refunds.js';
 import { getLogger } from '../logger.js';
+import { changeStock } from '../services/variants.js';
 
 interface CheckoutSessionRecord {
   id: string;
@@ -27,6 +28,8 @@ interface CheckoutSessionItem {
   sellerId: string;
   productId: string;
   productName: string;
+  variantId?: string | null;
+  variantLabel?: string | null;
   unitPrice: number;
   quantity: number;
 }
@@ -144,21 +147,19 @@ app.http('stripeWebhook', {
             orderId: order.id,
             productId: item.productId,
             productName: item.productName,
+            variantId: item.variantId ?? null,
+            variantLabel: item.variantLabel ?? null,
             unitPrice: item.unitPrice,
             quantity: item.quantity,
           });
-          const product = await trx.findById<Product>('products', item.productId);
-          if (product) {
-            await trx.update<Product>('products', product.id, {
-              inventory: Math.max(0, product.inventory - item.quantity),
-            });
-          }
+          await changeStock(trx, item.productId, item.variantId, -item.quantity);
         }
       }
       const cartItems = await trx.findAll<CartItem>('cartItems', { filter: { cartId: checkoutSession.cartId } });
-      const purchasedIds = new Set(items.map((item) => item.productId));
+      const lineKey = (item: { productId: string; variantId?: string | null }) => `${item.productId}/${item.variantId ?? ''}`;
+      const purchased = new Set(items.map(lineKey));
       for (const item of cartItems) {
-        if (purchasedIds.has(item.productId)) await trx.delete('cartItems', item.id);
+        if (purchased.has(lineKey(item))) await trx.delete('cartItems', item.id);
       }
       await trx.update<CheckoutSessionRecord>('checkoutSessions', checkoutSession.id, { status: 'fulfilled' });
       await trx.create('stripeEvents', { id: event.id, type: event.type });

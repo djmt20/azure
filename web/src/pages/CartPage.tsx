@@ -8,6 +8,10 @@ import { ShippingRows } from '../components/ShippingRows';
 import { useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
 import { FREE_OVER, PER_SELLER, shippingBySeller, shippingTotal } from '../shipping';
+import { lineName } from '../variants';
+
+
+const lineKey = (productId: string, variantId?: string) => `${productId}:${variantId ?? ''}`;
 
 export function CartPage() {
   const { t, money, wholeMoney, errorText } = useI18n();
@@ -24,11 +28,11 @@ export function CartPage() {
   const pieces = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
   const shipping = shippingBySeller(cart?.items ?? []);
 
-  const updateQuantity = async (productId: string, quantity: number) => {
-    setUpdatingProductId(productId);
+  const updateQuantity = async (productId: string, variantId: string | undefined, quantity: number) => {
+    setUpdatingProductId(lineKey(productId, variantId));
     setError('');
     try {
-      setCart(await api.updateCartItemQuantity(productId, quantity));
+      setCart(await api.updateCartItemQuantity(productId, variantId, quantity));
     } catch (reason) {
       setError(errorText(reason, t.cart.quantityFailed));
     } finally {
@@ -59,27 +63,28 @@ export function CartPage() {
         <>
           <div className="cart-layout">
             <section className="cart-items" aria-label={t.cart.items}>
-              {cart.items.map(({ product, quantity }) => (
-                <article className="cart-item" key={product.id}>
+              {cart.items.map(({ product, quantity, variantId, variantLabel }) => (
+                <article className="cart-item" key={lineKey(product.id, variantId)}>
                   <img src={product.image} alt={product.imageAlt} />
                   <div className="cart-item-copy">
                     <span className="eyebrow">{product.seller}</span>
                     <h2><Link to={`/products/${product.slug}`}>{product.name}</Link></h2>
-                    <div className="cart-quantity" aria-label={t.cart.quantityFor(product.name)}>
+                    {variantLabel && <Text className="cart-variant">{variantLabel}</Text>}
+                    <div className="cart-quantity" aria-label={t.cart.quantityFor(lineName(product.name, variantLabel))}>
                       <Button
                         appearance="subtle"
                         icon={<SubtractRegular />}
-                        aria-label={t.cart.decrease(product.name)}
+                        aria-label={t.cart.decrease(lineName(product.name, variantLabel))}
                         disabled={updatingProductId !== null || quantity <= 1}
-                        onClick={() => void updateQuantity(product.id, quantity - 1)}
+                        onClick={() => void updateQuantity(product.id, variantId, quantity - 1)}
                       />
                       <Text aria-live="polite">{quantity}</Text>
                       <Button
                         appearance="subtle"
                         icon={<AddRegular />}
-                        aria-label={t.cart.increase(product.name)}
+                        aria-label={t.cart.increase(lineName(product.name, variantLabel))}
                         disabled={updatingProductId !== null || quantity >= Math.min(product.inventory, 99)}
-                        onClick={() => void updateQuantity(product.id, quantity + 1)}
+                        onClick={() => void updateQuantity(product.id, variantId, quantity + 1)}
                       />
                     </div>
                     <Text className="cart-stock">
@@ -92,9 +97,9 @@ export function CartPage() {
                   <Button
                     appearance="subtle"
                     icon={<DeleteRegular />}
-                    aria-label={t.removeItem(product.name)}
+                    aria-label={t.removeItem(lineName(product.name, variantLabel))}
                     onClick={() => {
-                      void api.removeFromCart(product.id).then(setCart).catch((reason: unknown) => {
+                      void api.removeFromCart(product.id, variantId).then(setCart).catch((reason: unknown) => {
                         setError(errorText(reason, t.cart.removeFailed));
                       });
                     }}

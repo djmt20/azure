@@ -32,13 +32,13 @@ export default function App() {
     if (userId) void api.saveLanguage(userId, language).catch(() => undefined);
   }, [userId, language]);
 
-  const addToCart = async (product: Product, quantity = 1) => {
+  const addToCart = async (product: Product, quantity = 1, variantId?: string) => {
     if (!user) {
       navigate('/login');
       return;
     }
     try {
-      await api.addToCart(product, quantity);
+      await api.addToCart(product, quantity, variantId);
       dispatchToast(<Toast><ToastTitle>{t.toast.added(product.name)}</ToastTitle></Toast>, { intent: 'success', timeout: 2400 });
       if (/^(\/fr)?\/products\/./.test(window.location.pathname)) navigate('/cart');
     } catch (reason) {
@@ -60,8 +60,8 @@ export default function App() {
           <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/checkout/success" element={<CheckoutPage />} />
-          <Route path="/products/:slug" element={<ProductPage onAdd={(product, quantity) => void addToCart(product, quantity)} />} />
-          <Route path="/fr/products/:slug" element={<ProductPage onAdd={(product, quantity) => void addToCart(product, quantity)} />} />
+          <Route path="/products/:slug" element={<ProductPage onAdd={(product, quantity, variantId) => void addToCart(product, quantity, variantId)} />} />
+          <Route path="/fr/products/:slug" element={<ProductPage onAdd={(product, quantity, variantId) => void addToCart(product, quantity, variantId)} />} />
           <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/login" element={<AuthPages onAuthenticated={() => setUser(api.getCurrentUser())} />} />

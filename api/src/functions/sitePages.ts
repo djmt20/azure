@@ -4,6 +4,7 @@ import { getLogger } from '../logger.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { getPublicAppUrl } from '../services/payments.js';
 import { getServices } from '../services/registry.js';
+import { activeVariants } from '../services/variants.js';
 import { describeListing, findableProducts, listPage, llmsText, messagePage, productPage, sitemap } from '../services/sitePages.js';
 
 const logger = getLogger('site-pages');
@@ -56,12 +57,13 @@ app.http('sitePage', {
       if (!slug) return html(200, listPage(shell, getPublicAppUrl(), language, await findableProducts(database)));
       const product = await database.findOne<Product>('products', { slug, isActive: true });
       if (!product) return html(404, messagePage(shell, language, 'gone'));
-      const [seller, findable] = await Promise.all([
+      const [seller, findable, variants] = await Promise.all([
         database.findById<Seller>('sellers', product.sellerId),
         findableProducts(database),
+        activeVariants(database, product.id),
       ]);
       const others = findable.filter((item) => item.product.id !== product.id).slice(0, 6);
-      return html(200, productPage(shell, getPublicAppUrl(), language, describeListing(product, seller), others));
+      return html(200, productPage(shell, getPublicAppUrl(), language, describeListing(product, seller), others, variants.get(product.id)));
     } catch (error) {
       // The page can still open and try again by itself. The status tells crawlers to come back later.
       logger.error({ error: String(error) }, 'A page could not be prepared');

@@ -83,14 +83,27 @@ paths:
           required: true
           schema: { type: string }
       responses:
-        '200': { description: Product detail }
+        '200': { description: "Product detail, with options (such as Size: S, M) and variants: one per combination, each with its own price and inventory" }
         '404': { description: Product not found }
   /cart/items:
     post:
       security: [{ bearerAuth: [] }]
       summary: Add a product to the authenticated shopper's cart
+      description: A product with variants needs variantId, the chosen combination. Each variant is its own cart line.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, quantity]
+              properties:
+                productId: { type: string, format: uuid }
+                variantId: { type: string, format: uuid }
+                quantity: { type: integer, minimum: 1 }
       responses:
-        '200': { description: Updated cart }
+        '200': { description: Updated cart; each line has variantId and variantLabel, such as "Size: M, Colour: Red" }
+        '404': { description: Product or variant not found }
+        '422': { description: Variant missing, or not enough stock }
   /cart:
     get:
       security: [{ bearerAuth: [] }]
@@ -105,6 +118,10 @@ paths:
         - in: path
           name: productId
           required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: variantId
+          description: The cart line's variant, for a product with variants
           schema: { type: string, format: uuid }
       responses:
         '200': { description: Updated cart }
