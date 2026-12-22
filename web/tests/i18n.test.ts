@@ -44,15 +44,22 @@ describe('phrases', () => {
 describe('formats', () => {
   const english = createTranslation('en', ['en-CA']);
   const french = createTranslation('fr', ['en-CA']);
-  it('says US dollars whatever region the browser is set to', () => {
-    for (const region of ['en-US', 'en-CA', 'en-GB', 'en-AU']) expect(createTranslation('en', [region]).money(20)).toBe('US$20.00');
-    for (const region of ['fr-CA', 'fr-FR', 'fr-BE']) expect(plain(createTranslation('fr', [region]).money(20))).toBe('20,00 $ US');
+  it('names the dollars whatever region the browser is set to', () => {
+    for (const region of ['en-US', 'en-CA', 'en-GB', 'en-AU']) {
+      expect(createTranslation('en', [region]).money(20, 'usd')).toBe('US$20.00');
+      expect(createTranslation('en', [region]).money(20, 'cad')).toBe('CA$20.00');
+    }
+    for (const region of ['fr-CA', 'fr-FR', 'fr-BE']) {
+      expect(plain(createTranslation('fr', [region]).money(20, 'usd'))).toBe('20,00 $ US');
+      expect(plain(createTranslation('fr', [region]).money(20, 'cad'))).toBe('20,00 $ CA');
+    }
   });
   it('writes prices the way each language does', () => {
-    expect(english.money(1234.5)).toBe('US$1,234.50');
-    expect(plain(french.money(1234.5))).toBe('1 234,50 $ US');
-    expect(english.wholeMoney(6)).toBe('US$6');
-    expect(plain(french.wholeMoney(6))).toBe('6 $ US');
+    expect(english.money(1234.5, 'usd')).toBe('US$1,234.50');
+    expect(plain(french.money(1234.5, 'usd'))).toBe('1 234,50 $ US');
+    expect(english.wholeMoney(6, 'usd')).toBe('US$6');
+    expect(plain(french.wholeMoney(6, 'cad'))).toBe('6 $ CA');
+    expect(english.wholeMoney(50, 'cad')).toBe('CA$50');
   });
   it('writes dates in each language', () => {
     expect(french.date('2026-08-21T12:00:00Z')).toContain('août');

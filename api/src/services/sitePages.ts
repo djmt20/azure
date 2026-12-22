@@ -1,3 +1,4 @@
+import { CURRENCIES, formatMoney, type Currency } from '../../../shared/currency.js';
 import type { Language, Product, ProductVariant, Seller } from '../../../shared/types/entities.js';
 import { optionsFromVariants } from '../../../shared/variants.js';
 import { escapeHtml, fillPage, renderHead, shorten } from '../../../shared/seo.js';
@@ -11,13 +12,16 @@ export interface ListedProduct {
   product: Product;
   /** Left out when the seller used an email address as their store name. */
   seller?: string;
+  /** The seller's, which the product is priced in. */
+  currency: Currency;
   /** Whether search engines and AI tools should be told about it. */
   findable: boolean;
 }
 
 const words = {
   en: {
-    money: (amount: number) => `US$${amount.toFixed(2)}`,
+    money: (amount: number, currency: Currency) => formatMoney(amount, currency, 'en'),
+    or: 'or',
     home: 'Hearth & Hand home',
     all: 'All products',
     allText: 'Handmade and small-batch goods from independent makers, with prices in US dollars.',
@@ -33,7 +37,8 @@ const words = {
     unavailable: 'This page could not be loaded just now.',
   },
   fr: {
-    money: (amount: number) => `${amount.toFixed(2).replace('.', ',')}\u00a0$\u00a0US`,
+    money: (amount: number, currency: Currency) => formatMoney(amount, currency, 'fr'),
+    or: 'ou',
     home: 'Accueil de Hearth & Hand',
     all: 'Tous les produits',
     allText: 'Des objets faits main et en petite série par des artisans indépendants. Prix en dollars américains.',
@@ -53,9 +58,11 @@ const words = {
 const prefix = (language: Language) => (language === 'fr' ? '/fr' : '');
 const productPath = (product: Product) => `/products/${encodeURIComponent(product.slug)}`;
 const addresses = (site: string, path: string) => ({ en: site + path, fr: `${site}/fr${path}` });
-const shippingLine = (language: Language) => {
-  const { money, shipping } = words[language];
-  return shipping(money(SHIPPING_RULE.perSellerCents / 100), money(SHIPPING_RULE.freeOverCents / 100));
+/** Shipping costs the same number in each currency: in one product's currency, or in each for the whole shop. */
+const shippingLine = (language: Language, currency?: Currency) => {
+  const { money, shipping, or } = words[language];
+  const amounts = (cents: number) => (currency ? [currency] : CURRENCIES).map((code) => money(cents / 100, code)).join(` ${or} `);
+  return shipping(amounts(SHIPPING_RULE.perSellerCents), amounts(SHIPPING_RULE.freeOverCents));
 };
 
 export function describeListing(product: Product, seller: Seller | null | undefined): ListedProduct {
@@ -64,6 +71,7 @@ export function describeListing(product: Product, seller: Seller | null | undefi
   return {
     product,
     seller: named ? name : undefined,
+    currency: seller?.currency ?? 'usd',
     findable: named && !product.name.includes('@') && (product.description ?? '').trim().length >= MIN_DESCRIPTION,
   };
 }
@@ -78,21 +86,21 @@ export async function findableProducts(database: IDatabaseService): Promise<List
   return products.map((product) => describeListing(product, byId.get(product.sellerId))).filter(({ findable }) => findable);
 }
 
-const productLinks = (language: Language, items: ListedProduct[]) => `<ul>${items.map(({ product, seller }) =>
-  `<li><a href="${escapeHtml(prefix(language) + productPath(product))}">${escapeHtml(product.name)}</a>${seller ? `, ${escapeHtml(seller)}` : ''}: ${words[language].money(product.price)}</li>`).join('')}</ul>`;
+const productLinks = (language: Language, items: ListedProduct[]) => `<ul>${items.map(({ product, seller, currency }) =>
+  `<li><a href="${escapeHtml(prefix(language) + productPath(product))}">${escapeHtml(product.name)}</a>${seller ? `, ${escapeHtml(seller)}` : ''}: ${words[language].money(product.price, currency)}</li>`).join('')}</ul>`;
 
 const page = (language: Language, content: string) =>
   `<main class="page-shell"><p><a href="${prefix(language) || '/'}">${escapeHtml(words[language].home)}</a></p>${content}</main>`;
 
 export function productPage(template: string, site: string, language: Language, listing: ListedProduct, others: ListedProduct[], variants: ProductVariant[] = []): string {
-  const { product, seller, findable } = listing;
+  const { product, seller, findable, currency } = listing;
   const text = words[language];
   const description = (language === 'fr' && product.descriptionFr) || (product.description ?? '');
   const image = /^https?:\/\//.test(product.imageUrl ?? '') ? product.imageUrl : undefined;
   const available = product.inventory > 0;
   const prices = variants.map(({ price }) => Number(price));
   const [low, high] = prices.length ? [Math.min(...prices), Math.max(...prices)] : [Number(product.price), Number(product.price)];
-  const priceText = low === high ? text.money(low) : text.from(text.money(low));
+  const priceText = low === high ? text.money(low, currency) : text.from(text.money(low, currency));
   const choices = variants.length ? optionsFromVariants(product.optionNames ?? [], variants) : [];
   const availability = `https://schema.org/${available ? 'InStock' : 'OutOfStock'}`;
   const pages = addresses(site, productPath(product));
@@ -116,7 +124,7 @@ export function productPage(template: string, site: string, language: Language, 
         '@type': 'Offer',
         url: pages[language],
         price: low.toFixed(2),
-        priceCurrency: 'USD',
+        priceCurrency: currency.toUpperCase(),
         availability,
         ...(seller && { seller: { '@type': 'Organization', name: seller } }),
       } : {
@@ -125,7 +133,7 @@ export function productPage(template: string, site: string, language: Language, 
         lowPrice: low.toFixed(2),
         highPrice: high.toFixed(2),
         offerCount: variants.length,
-        priceCurrency: 'USD',
+        priceCurrency: currency.toUpperCase(),
         availability,
       },
     }],
@@ -137,7 +145,7 @@ export function productPage(template: string, site: string, language: Language, 
     `<p>${escapeHtml(description)}</p>`,
     `<p>${text.price} ${priceText}. ${available ? text.inStock : text.outOfStock}. ${text.category} ${escapeHtml(product.category)}.</p>`,
     ...choices.map(({ name, values }) => `<p>${escapeHtml(name)}: ${values.map(escapeHtml).join(', ')}</p>`),
-    `<p>${shippingLine(language)}</p>`,
+    `<p>${shippingLine(language, currency)}</p>`,
     ...(others.length ? [`<h2>${text.more}</h2>`, productLinks(language, others)] : []),
   ].join(''));
   return fillPage(template, language, head, body);
@@ -175,12 +183,12 @@ export function sitemap(site: string, items: ListedProduct[]): string {
 const plain = (text: string) => text.replace(/\s+/g, ' ').replace(/[[\]()<>]/g, '').trim();
 
 export function llmsText(site: string, items: ListedProduct[]): string {
-  const products = items.map(({ product, seller }) =>
-    `- [${plain(product.name)}](${site}${productPath(product)}): ${words.en.money(product.price)}, ${product.inventory > 0 ? 'in stock' : 'out of stock'}. ${seller ? `Made by ${plain(seller)}. ` : ''}${plain(shorten(product.description, 300))}`);
+  const products = items.map(({ product, seller, currency }) =>
+    `- [${plain(product.name)}](${site}${productPath(product)}): ${words.en.money(product.price, currency)}, ${product.inventory > 0 ? 'in stock' : 'out of stock'}. ${seller ? `Made by ${plain(seller)}. ` : ''}${plain(shorten(product.description, 300))}`);
   return [
     '# Hearth & Hand',
     '',
-    '> An online marketplace for handmade and small-batch goods from independent makers. Prices are in US dollars. The site is in English and French.',
+    '> An online marketplace for handmade and small-batch goods from independent makers. Each seller prices in US or Canadian dollars, and buyers pay in that currency. The site is in English and French.',
     '',
     `- ${shippingLine('en')}`,
     '- Shoppers can buy from several sellers in one order.',

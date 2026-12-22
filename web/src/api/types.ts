@@ -1,6 +1,6 @@
-import type { OrderStatus, ProductOption, UserRole } from '@marketplace/shared';
+import type { Currency, OrderStatus, ProductOption, UserRole } from '@marketplace/shared';
 
-export type { OrderStatus, ProductOption, UserRole };
+export type { Currency, OrderStatus, ProductOption, UserRole };
 
 /** One combination of a product's option values, such as M and Red, with its own price and stock. */
 export interface ProductVariant {
@@ -17,6 +17,8 @@ export interface Product {
   sellerId: string;
   seller: string;
   price: number;
+  /** The seller's: what the price is in, and what the buyer is charged in. */
+  currency: Currency;
   image: string;
   imageAlt: string;
   category: string;
@@ -72,6 +74,7 @@ export interface ShopperOrder {
   date: string;
   items: string;
   total: number;
+  currency: Currency;
   refundedTotal?: number;
   status: OrderLabel;
 }
@@ -81,6 +84,7 @@ export interface SellerOrder {
   buyer: string;
   seller: string;
   total: number;
+  currency: Currency;
   product: string;
   status: OrderLabel;
   refundedTotal?: number;
@@ -88,7 +92,10 @@ export interface SellerOrder {
 
 export interface SellerDashboardData {
   storefront: string;
-  grossSales: number;
+  /** The seller's own currency; an admin, who sees every seller, has none. */
+  currency?: Currency;
+  /** Paid orders, added up in each currency they were paid in. */
+  grossSales: Array<{ currency: Currency; amount: number }>;
   openOrders: number;
   orders: SellerOrder[];
 }
@@ -136,6 +143,8 @@ export interface ShippingAddress {
 export interface CheckoutInput {
   cartId: string;
   shippingAddress: ShippingAddress;
+  /** One payment covers one currency: the cart's items in it. */
+  currency?: Currency;
 }
 
 export interface CheckoutSessionResult {

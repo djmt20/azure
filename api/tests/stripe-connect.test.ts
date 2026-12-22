@@ -63,6 +63,7 @@ await import('../src/functions/listOrders.js');
 await import('../src/functions/checkSellerPayouts.js');
 await import('../src/functions/updateSellerOrder.js');
 await import('../src/functions/saveLanguage.js');
+await import('../src/functions/sellerCurrency.js');
 await import('../src/functions/addCartItem.js');
 await import('../src/functions/updateCartItem.js');
 await import('../src/functions/removeCartItem.js');
@@ -99,7 +100,7 @@ describe('Stripe Connect integration', () => {
     vi.clearAllMocks();
     database = new InMemoryDatabaseService();
     mocks.services.current = { database, auth: { authenticate: () => ({ id: userId, email: 'seller@example.test', role: 'seller' }) } };
-    await database.create('sellers', { id: sellerId, userId, displayName: 'Maker', stripeAccountId: 'acct_seller' });
+    await database.create('sellers', { id: sellerId, userId, displayName: 'Maker', stripeAccountId: 'acct_seller', currency: 'usd' });
     mocks.accountRetrieve.mockResolvedValue(readyAccount);
     mocks.customerCreate.mockResolvedValue({ id: 'cus_test' });
     // Like Stripe, refuse an empty description: it has to be left out instead.
@@ -130,8 +131,16 @@ describe('Stripe Connect integration', () => {
       },
     }), expect.objectContaining({ idempotencyKey: `seller-account-${sellerId}-merchant-${country}` }));
     expect(mocks.accountCreate.mock.calls[0][0]).not.toHaveProperty('type');
-    expect(await database.findById('sellers', sellerId)).toMatchObject({ stripeAccountId: 'acct_new' });
+    expect(await database.findById('sellers', sellerId)).toMatchObject({ stripeAccountId: 'acct_new', currency: country === 'CA' ? 'cad' : 'usd' });
     expect(mocks.linkCreate).toHaveBeenCalledWith(expect.objectContaining({ account: 'acct_new' }));
+  });
+
+  it.each([['cad', 'cad'], ['usd', 'usd'], ['eur', 'cad']])('prices in the new account\'s default currency %s', async (stripeCurrency, expected) => {
+    await database.update('sellers', sellerId, { stripeAccountId: undefined });
+    mocks.accountCreate.mockResolvedValue({ id: 'acct_new', defaults: { currency: stripeCurrency } });
+    mocks.linkCreate.mockResolvedValue({ url: 'https://connect.stripe.test/link' });
+    expect((await invoke('createSellerPaymentOnboarding', { country: 'CA' })).status).toBe(200);
+    expect(await database.findById('sellers', sellerId)).toMatchObject({ currency: expected });
   });
 
   it('requires a supported country before creating an account', async () => {
@@ -146,6 +155,8 @@ describe('Stripe Connect integration', () => {
     expect((await invoke('createSellerPaymentOnboarding', {})).status).toBe(200);
     expect(mocks.accountCreate).not.toHaveBeenCalled();
     expect(mocks.linkCreate).toHaveBeenCalledWith(expect.objectContaining({ account: 'acct_seller' }));
+    // A seller's own choice of currency stays when they return to finish onboarding.
+    expect(await database.findById('sellers', sellerId)).toMatchObject({ currency: 'usd' });
   });
 
   it('retrieves onboarding requirements directly from Stripe', async () => {
@@ -183,7 +194,7 @@ describe('Stripe Connect integration', () => {
       await database.create('carts', { id: cartId, userId });
       await database.create('products', { id: productId, sellerId, name: 'Bowl', description: 'Clay', price: 20, inventory: 5, isActive: true });
       await database.create('cartItems', { id: 'item-1', cartId, productId, quantity: 1 });
-      await database.create('sellers', { id: otherSellerId, userId: 'other', displayName: 'Other', stripeAccountId: 'acct_other' });
+      await database.create('sellers', { id: otherSellerId, userId: 'other', displayName: 'Other', stripeAccountId: 'acct_other', currency: 'usd' });
       await database.create('products', { id: otherProductId, sellerId: otherSellerId, name: 'Cup', description: '', price: 10, inventory: 5, isActive: true });
       await database.create('cartItems', { id: 'item-2', cartId, productId: otherProductId, quantity: 2 });
       mocks.paymentIntentRetrieve.mockResolvedValue({ latest_charge: settled });
@@ -219,6 +230,59 @@ describe('Stripe Connect integration', () => {
 
       it('still fails when the payment came from this site, so that Stripe retries', async () => {
         expect((await deliverUnknown('https://marketplace.example/checkout/success')).status).toBe(404);
+      });
+    });
+
+    describe('with a seller in Canadian dollars', () => {
+      beforeEach(async () => {
+        await database.update('sellers', otherSellerId, { currency: 'cad' });
+      });
+
+      const deliverIn = (currency: string, call = 0) => {
+        const { metadata } = mocks.checkoutCreate.mock.calls[call][0];
+        mocks.constructEvent.mockReturnValue({ id: `evt_${call}`, type: 'checkout.session.completed', data: { object: { id: 'cs_test', payment_status: 'paid', payment_intent: 'pi_test', currency, metadata } } });
+        return invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' });
+      };
+
+      it('lets a seller choose the currency, and shows it with their products', async () => {
+        expect((await invoke('saveSellerCurrency', { currency: 'eur' })).status).toBe(422);
+        expect((await invoke('saveSellerCurrency', { currency: 'cad' })).jsonBody.seller).toMatchObject({ id: sellerId, currency: 'cad' });
+        const cart = (await invoke('getCart')).jsonBody.cart;
+        expect(cart.items.map((item: any) => [item.product.name, item.product.currency])).toEqual([['Bowl', 'cad'], ['Cup', 'cad']]);
+        expect((await invoke('listSellerOrders')).jsonBody.storefrontCurrency).toBe('cad');
+      });
+
+      it('asks which currency to pay first, and charges only that one', async () => {
+        const mixed = await invoke('createCheckoutSession', body);
+        expect(mixed.status).toBe(422);
+        expect(mixed.jsonBody.error.message).toBe('Your cart has items in more than one currency. Choose which to pay for first.');
+        expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+
+        expect((await invoke('createCheckoutSession', { ...body, currency: 'cad' })).status).toBe(201);
+        const session = mocks.checkoutCreate.mock.calls[0][0];
+        expect(session.line_items.map((line: any) => [line.price_data.product_data.name, line.price_data.currency, line.price_data.unit_amount]))
+          .toEqual([['Cup', 'cad', 1000], ['Shipping', 'cad', 600]]);
+        expect(await database.findAll('checkoutSessions')).toEqual([expect.objectContaining({ currency: 'cad' })]);
+      });
+
+      it('saves the paid order in its currency and leaves the other currency in the cart', async () => {
+        await invoke('createCheckoutSession', { ...body, currency: 'cad' });
+        expect((await deliverIn('cad')).jsonBody).toMatchObject({ fulfilled: true });
+        expect(await database.findAll('orders')).toEqual([expect.objectContaining({ sellerId: otherSellerId, currency: 'cad', total: 20 })]);
+        const left = (await invoke('getCart')).jsonBody.cart.items;
+        expect(left.map((item: any) => [item.product.name, item.product.currency])).toEqual([['Bowl', 'usd']]);
+
+        // The rest is one currency, so it needs no choice.
+        expect((await invoke('createCheckoutSession', body)).status).toBe(201);
+        expect(mocks.checkoutCreate.mock.calls[1][0].line_items.map((line: any) => [line.price_data.product_data.name, line.price_data.currency]))
+          .toEqual([['Bowl', 'usd'], ['Shipping', 'usd']]);
+      });
+
+      it('refuses a currency the cart has nothing in', async () => {
+        await database.update('sellers', otherSellerId, { currency: 'usd' });
+        const response = await invoke('createCheckoutSession', { ...body, currency: 'cad' });
+        expect(response.status).toBe(422);
+        expect(response.jsonBody.error.message).toBe('Your cart has nothing priced in that currency');
       });
     });
 

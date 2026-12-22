@@ -11,7 +11,7 @@ import { requireUser } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { validateBody, validateParams, validateQuery } from '../middleware/validateRequest.js';
 import { getServices } from '../services/registry.js';
-import { findSellerForUser } from '../services/marketplace.js';
+import { findSellerForUser, sellerDetails } from '../services/marketplace.js';
 import { getStripeClient, stripeOperation } from '../services/payments.js';
 import { frenchDescription } from '../services/translation.js';
 import { activeVariants, describeVariants, productSummary, saveVariants, withVariants } from '../services/variants.js';
@@ -37,7 +37,9 @@ app.http('listSellerProducts', {
       orderBy: 'createdAt',
       orderDirection: 'desc',
     });
-    return { status: 200, jsonBody: { items: await withVariants(database, products), total: products.length } };
+    const details = sellerDetails(database);
+    const items = await Promise.all((await withVariants(database, products)).map(async (product) => ({ ...product, ...await details(product.sellerId) })));
+    return { status: 200, jsonBody: { items, total: products.length } };
   }),
 });
 
@@ -59,7 +61,7 @@ app.http('createSellerProduct', {
     const stripeProduct = await stripeOperation(() => getStripeClient().products.create({
       name: input.name,
       description: input.description || undefined,
-      default_price_data: { unit_amount: Math.round(input.price * 100), currency: 'usd' },
+      default_price_data: { unit_amount: Math.round(input.price * 100), currency: seller.currency },
       metadata: { marketplace_product_id: productId, marketplace_seller_id: seller.id, connected_account_id: seller.stripeAccountId! },
     }, { idempotencyKey: `product-${productId}` }));
     const now = new Date().toISOString();
@@ -80,7 +82,7 @@ app.http('createSellerProduct', {
       await saveVariants(trx, created.id, variants);
       return created;
     });
-    return { status: 201, jsonBody: { product: describeVariants(product, (await activeVariants(database, product.id)).get(product.id)) } };
+    return { status: 201, jsonBody: { product: { ...describeVariants(product, (await activeVariants(database, product.id)).get(product.id)), sellerName: seller.displayName, currency: seller.currency } } };
   }),
 });
 
@@ -103,9 +105,11 @@ app.http('updateSellerProduct', {
       const stripeClient = getStripeClient();
       let defaultPrice: string | undefined;
       if (Number(product.price) !== input.price) {
-        // Stripe prices are immutable, so changing a price creates a new default price.
+        // Stripe prices are immutable, so changing a price creates a new default price. Checkout sends its
+        // own amounts, so this one is only what the Stripe Dashboard shows.
+        const { currency } = await sellerDetails(database)(product.sellerId);
         const price = await stripeOperation(() => stripeClient.prices.create({
-          product: product.stripeProductId!, unit_amount: Math.round(input.price * 100), currency: 'usd',
+          product: product.stripeProductId!, unit_amount: Math.round(input.price * 100), currency,
         }));
         defaultPrice = price.id;
       }
@@ -125,7 +129,7 @@ app.http('updateSellerProduct', {
       await saveVariants(trx, id, variants);
       return saved!;
     });
-    return { status: 200, jsonBody: { product: describeVariants(updated, (await activeVariants(database, id)).get(id)) } };
+    return { status: 200, jsonBody: { product: { ...describeVariants(updated, (await activeVariants(database, id)).get(id)), ...await sellerDetails(database)(updated.sellerId) } } };
   }),
 });
 

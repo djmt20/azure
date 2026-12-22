@@ -21,8 +21,8 @@ const call = (name: string, path = '') => mocks.handlers.get(name)!(
 const long = 'A generous stoneware mug, thrown and glazed by hand in a small studio.';
 let database: InMemoryDatabaseService;
 
-async function addProduct(slug: string, values: Record<string, unknown> = {}, store = 'Fieldwork Studio') {
-  const seller = await database.create<any>('sellers', { userId: 'user', displayName: store });
+async function addProduct(slug: string, values: Record<string, unknown> = {}, store = 'Fieldwork Studio', currency = 'usd') {
+  const seller = await database.create<any>('sellers', { userId: 'user', displayName: store, currency });
   return database.create<any>('products', {
     sellerId: seller.id, slug, name: `Name of ${slug}`, description: long, category: 'Ceramics', price: 34, inventory: 3,
     imageUrl: 'https://images.example/mug.jpg?a=1&b=2', isActive: true, updatedAt: '2026-12-19T07:28:27.446Z', ...values,
@@ -51,6 +51,19 @@ describe('pages for search engines and AI tools', () => {
     expect(structured(body)).toMatchObject({
       '@type': 'Product', offers: { price: '34.00', priceCurrency: 'USD', availability: 'https://schema.org/InStock' },
     });
+  });
+
+  it('writes a product in Canadian dollars in them, in both languages', async () => {
+    await addProduct('mug', {}, 'Fieldwork Studio', 'cad');
+    const { body } = await call('sitePage', '/products/mug');
+    expect(body).toContain('CA$34.00');
+    expect(body).toContain('Shipping is CA$6.00 per seller, or free when you spend over CA$50.00');
+    expect(body).not.toContain('US$');
+    expect(structured(body)).toMatchObject({ offers: { price: '34.00', priceCurrency: 'CAD' } });
+    expect((await call('sitePage', '/fr/products/mug')).body.replace(/\u00a0/g, ' ')).toContain('34,00 $ CA');
+    const list = (await call('sitePage', '/products')).body;
+    expect(list).toContain('CA$34.00');
+    expect(list).toContain('Shipping is US$6.00 or CA$6.00 per seller');
   });
 
   it('writes the French page at its own address', async () => {

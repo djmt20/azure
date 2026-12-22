@@ -1,3 +1,4 @@
+import { formatMoney, type Currency } from '../../../shared/currency.js';
 import type { Language } from '../../../shared/types/entities.js';
 
 interface EmailText {
@@ -10,6 +11,8 @@ interface OrderSummary {
   /** Such as "Bowl × 2, Mug × 1". */
   items: string;
   total: number;
+  /** What the buyer paid in, which the total and refund are in. */
+  currency: Currency;
   /** Where the reader can see their orders. */
   link: string;
 }
@@ -20,6 +23,7 @@ interface StuckPayout {
   placed: string;
   seller: string;
   owed?: number;
+  currency: Currency;
   reason: string;
 }
 
@@ -32,11 +36,11 @@ export interface EmailWording {
 
 const reference = ({ id }: OrderSummary) => id.slice(0, 8);
 
-const enMoney = (amount: number) => `US$${amount.toFixed(2)}`;
+const enMoney = (amount: number, currency: Currency) => formatMoney(amount, currency, 'en');
 const enOrder = (order: OrderSummary) => [
   `Order: ${order.id}`,
   `Items: ${order.items}`,
-  `Price: ${enMoney(order.total)} before shipping and tax`,
+  `Price: ${enMoney(order.total, order.currency)} before shipping and tax`,
 ].join('\n');
 
 const en: EmailWording = {
@@ -46,7 +50,7 @@ const en: EmailWording = {
   }),
   refundApproved: (order, { amount, payoutTakenBack, cancelled }) => ({
     subject: `Order ${reference(order)} was refunded`,
-    text: `The marketplace refunded the buyer ${enMoney(amount)}, including shipping and tax.${payoutTakenBack ? ' Your payout for this order was taken back from your Stripe balance.' : ''}${cancelled ? ' The order is cancelled, so please do not ship it. Its items are back in stock.' : ''}\n\n${enOrder(order)}\n\nSee your orders:\n${order.link}\n`,
+    text: `The marketplace refunded the buyer ${enMoney(amount, order.currency)}, including shipping and tax.${payoutTakenBack ? ' Your payout for this order was taken back from your Stripe balance.' : ''}${cancelled ? ' The order is cancelled, so please do not ship it. Its items are back in stock.' : ''}\n\n${enOrder(order)}\n\nSee your orders:\n${order.link}\n`,
   }),
   refundDeclined: (order) => ({
     subject: `Refund request for order ${reference(order)} was declined`,
@@ -54,10 +58,10 @@ const en: EmailWording = {
   }),
   stuckPayouts: (payouts, link) => {
     const one = payouts.length === 1;
-    const details = payouts.map(({ orderId, placed, seller, owed, reason }) => [
+    const details = payouts.map(({ orderId, placed, seller, owed, currency, reason }) => [
       `Seller: ${seller}`,
       `Order: ${orderId}, placed ${placed}`,
-      ...(owed === undefined ? [] : [`Owed: ${enMoney(owed)}`]),
+      ...(owed === undefined ? [] : [`Owed: ${enMoney(owed, currency)}`]),
       `Reason: ${reason}`,
     ].join('\n'));
     return {
@@ -69,12 +73,11 @@ const en: EmailWording = {
 
 // Canadian French, with the same words as the website (web/src/i18n/fr.ts) and a non-breaking
 // space (\u00a0) before colons and inside prices.
-const frNumber = new Intl.NumberFormat('fr-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const frMoney = (amount: number) => `${frNumber.format(amount)}\u00a0$\u00a0US`;
+const frMoney = (amount: number, currency: Currency) => formatMoney(amount, currency, 'fr');
 const frOrder = (order: OrderSummary) => [
   `Commande\u00a0: ${order.id}`,
   `Articles\u00a0: ${order.items}`,
-  `Prix\u00a0: ${frMoney(order.total)} avant livraison et taxes`,
+  `Prix\u00a0: ${frMoney(order.total, order.currency)} avant livraison et taxes`,
 ].join('\n');
 
 /** French for the usual reasons this app gives. Anything else, such as Stripe's own words, stays in English. */
@@ -92,7 +95,7 @@ const fr: EmailWording = {
   }),
   refundApproved: (order, { amount, payoutTakenBack, cancelled }) => ({
     subject: `La commande ${reference(order)} a été remboursée`,
-    text: `La boutique a remboursé ${frMoney(amount)} au client, livraison et taxes comprises.${payoutTakenBack ? ' Votre versement pour cette commande a été repris de votre solde Stripe.' : ''}${cancelled ? ' La commande est annulée, alors ne l’expédiez pas. Ses articles sont de nouveau en stock.' : ''}\n\n${frOrder(order)}\n\nVoir vos commandes\u00a0:\n${order.link}\n`,
+    text: `La boutique a remboursé ${frMoney(amount, order.currency)} au client, livraison et taxes comprises.${payoutTakenBack ? ' Votre versement pour cette commande a été repris de votre solde Stripe.' : ''}${cancelled ? ' La commande est annulée, alors ne l’expédiez pas. Ses articles sont de nouveau en stock.' : ''}\n\n${frOrder(order)}\n\nVoir vos commandes\u00a0:\n${order.link}\n`,
   }),
   refundDeclined: (order) => ({
     subject: `Demande de remboursement refusée pour la commande ${reference(order)}`,
@@ -100,10 +103,10 @@ const fr: EmailWording = {
   }),
   stuckPayouts: (payouts, link) => {
     const one = payouts.length === 1;
-    const details = payouts.map(({ orderId, placed, seller, owed, reason }) => [
+    const details = payouts.map(({ orderId, placed, seller, owed, currency, reason }) => [
       `Vendeur\u00a0: ${seller}`,
       `Commande\u00a0: ${orderId}, passée le ${placed}`,
-      ...(owed === undefined ? [] : [`Montant dû\u00a0: ${frMoney(owed)}`]),
+      ...(owed === undefined ? [] : [`Montant dû\u00a0: ${frMoney(owed, currency)}`]),
       `Raison\u00a0: ${frenchPayoutReasons[reason] ?? reason}`,
     ].join('\n'));
     return {

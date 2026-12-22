@@ -17,6 +17,6 @@ app.http('getProduct', {
     const product = await database.findOne<Product>('products', { slug, isActive: true });
     if (!product) throw new NotFoundError('Product', slug);
     const [seller, variants] = await Promise.all([database.findById<Seller>('sellers', product.sellerId), activeVariants(database, product.id)]);
-    return { status: 200, jsonBody: { product: { ...describeVariants(product, variants.get(product.id)), sellerName: seller?.displayName ?? 'Independent maker' }, seller } };
+    return { status: 200, jsonBody: { product: { ...describeVariants(product, variants.get(product.id)), sellerName: seller?.displayName ?? 'Independent maker', currency: seller?.currency ?? 'usd' }, seller } };
   }),
 });

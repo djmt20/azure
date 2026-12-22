@@ -27,7 +27,7 @@ export function ProductCard({ product, onAdd }: ProductCardProps) {
             <Text className="product-category">{product.category}</Text>
             <Link className="product-name" to={`/products/${product.slug}`}>{product.name}</Link>
           </div>
-          <Text className="product-price">{low === high ? money(low) : t.product.from(money(low))}</Text>
+          <Text className="product-price">{low === high ? money(low, product.currency) : t.product.from(money(low, product.currency))}</Text>
         </div>
         <div className="product-seller-row">
           <Text className="muted">{product.seller}</Text>

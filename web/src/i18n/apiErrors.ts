@@ -22,6 +22,8 @@ export const frenchApiErrors: Record<string, string> = {
   'Complete Stripe onboarding before creating a product': 'Terminez l’inscription à Stripe avant d’ajouter un produit.',
   'Admins cannot create a product without selecting a seller': 'Un administrateur ne peut pas ajouter de produit sans choisir un vendeur.',
   'Admin accounts cannot create seller Stripe accounts': 'Un compte administrateur ne peut pas créer de compte Stripe de vendeur.',
+  'Your cart has items in more than one currency. Choose which to pay for first.': 'Votre panier contient des articles en plus d’une devise. Choisissez lesquels payer en premier.',
+  'Your cart has nothing priced in that currency': 'Votre panier ne contient rien dans cette devise.',
   'Choose a variant of this product first': 'Choisissez d’abord une variante de ce produit.',
   'This product has no variants to choose from': 'Ce produit n’a aucune variante à choisir.',
   'This product belongs to another seller': 'Ce produit appartient à un autre vendeur.',

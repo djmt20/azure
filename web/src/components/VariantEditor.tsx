@@ -1,6 +1,6 @@
 import { Button } from '@fluentui/react-components';
 import { AddRegular, DeleteRegular } from '@fluentui/react-icons';
-import type { Product, ProductOption, SellerProductInput } from '../api/types';
+import type { Currency, Product, ProductOption, SellerProductInput } from '../api/types';
 import { useI18n } from '../i18n';
 import { combinationKey, combinations, MAX_COMBINATIONS, MAX_OPTIONS } from '../variants';
 
@@ -44,11 +44,13 @@ interface VariantEditorProps {
   cells: VariantCells;
   /** The price a new combination starts with. */
   price: number;
+  /** The seller's, which prices are in. */
+  currency: Currency;
   onRows: (rows: OptionRow[]) => void;
   onCells: (cells: VariantCells) => void;
 }
 
-export function VariantEditor({ rows, cells, price, onRows, onCells }: VariantEditorProps) {
+export function VariantEditor({ rows, cells, price, currency, onRows, onCells }: VariantEditorProps) {
   const { t } = useI18n();
   const options = optionsFrom(rows);
   const all = options.length ? combinations(options) : [];
@@ -73,13 +75,13 @@ export function VariantEditor({ rows, cells, price, onRows, onCells }: VariantEd
       {all.length > MAX_COMBINATIONS && <p className="variant-problem" role="alert">{t.seller.tooManyCombinations(all.length, MAX_COMBINATIONS)}</p>}
       {all.length > 0 && all.length <= MAX_COMBINATIONS && (
         <div className="table-scroll"><table className="data-table variant-table">
-          <thead><tr><th scope="col">{t.seller.combination}</th><th scope="col">{t.seller.priceField}</th><th scope="col">{t.seller.inventory}</th></tr></thead>
+          <thead><tr><th scope="col">{t.seller.combination}</th><th scope="col">{t.seller.priceField(t.currencySymbol[currency])}</th><th scope="col">{t.seller.inventory}</th></tr></thead>
           <tbody>{all.map((values) => {
             const label = values.join(' / ');
             return (
               <tr key={combinationKey(values)}>
                 <th scope="row">{label}</th>
-                <td data-label={t.seller.priceField}><input required type="number" min="0" max="1000000" step="0.01" aria-label={t.seller.priceFor(label)} value={cell(values).price} onChange={(event) => setCell(values, 'price', Number(event.target.value))} /></td>
+                <td data-label={t.seller.priceField(t.currencySymbol[currency])}><input required type="number" min="0" max="1000000" step="0.01" aria-label={t.seller.priceFor(label, t.currencySymbol[currency])} value={cell(values).price} onChange={(event) => setCell(values, 'price', Number(event.target.value))} /></td>
                 <td data-label={t.seller.inventory}><input required type="number" min="0" max="1000000" step="1" aria-label={t.seller.stockFor(label)} value={cell(values).inventory} onChange={(event) => setCell(values, 'inventory', Number(event.target.value))} /></td>
               </tr>
             );

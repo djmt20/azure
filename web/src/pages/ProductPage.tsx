@@ -46,7 +46,7 @@ export function ProductPage({ onAdd }: ProductPageProps) {
   const inStock = (variant ?? product).inventory > 0;
   const [low, high] = priceRange(product);
   // Until a choice is made, a product whose variants differ in price shows where its prices start.
-  const price = variant ? money(variant.price) : low === high ? money(low) : t.product.from(money(low));
+  const price = variant ? money(variant.price, product.currency) : low === high ? money(low, product.currency) : t.product.from(money(low, product.currency));
   /** Whether this value, with the choices above it, leads to anything in stock. Later choices may still change. */
   const available = (index: number, value: string) => product.variants.some((option) => option.inventory > 0
     && option.values[index] === value && choice.slice(0, index).every((chosen, position) => option.values[position] === chosen));
@@ -87,7 +87,7 @@ export function ProductPage({ onAdd }: ProductPageProps) {
           {inStock
             ? <Button appearance="primary" icon={<AddRegular />} onClick={() => onAdd(product, quantity, variant?.id)}>{t.product.add}</Button>
             : <p className="out-of-stock">{t.outOfStock}</p>}
-          <p className="shipping-note">{t.product.shippingNote(wholeMoney(PER_SELLER), wholeMoney(FREE_OVER))}</p>
+          <p className="shipping-note">{t.product.shippingNote(wholeMoney(PER_SELLER, product.currency), wholeMoney(FREE_OVER, product.currency))}</p>
         </div>
       </section>
       <section className="product-information">

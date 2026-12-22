@@ -25,7 +25,7 @@ app.http('createSeller', {
     const seller = existing
       ? await database.update<Seller>('sellers', existing.id, input)
       : await database.create<Seller>('sellers', {
-          id: randomUUID(), userId: identity.id, ...input, bio: input.bio ?? '', createdAt: now, updatedAt: now,
+          id: randomUUID(), userId: identity.id, ...input, bio: input.bio ?? '', currency: 'usd', createdAt: now, updatedAt: now,
         });
     await database.update<User>('users', identity.id, { role: 'seller', sellerId: seller!.id });
     return { status: existing ? 200 : 201, jsonBody: { seller } };

@@ -99,6 +99,12 @@ A seller can give a product up to 3 variants, such as Size and Colour, each with
 
 Variants live in `product_variants`. Cart, checkout and order lines keep the `variant_id`; orders also keep the label, such as "Size: M, Colour: Red", so it never changes after a sale. A removed combination is switched off rather than deleted, so past orders still find it, and it leaves every cart. Payment takes stock from the combination and refunds put it back. The rules are in `api/src/services/variants.ts` and `shared/variants.ts`.
 
+## Currencies
+
+Each seller prices in US or Canadian dollars. It starts as their Stripe account's default currency when they connect Stripe (CAD for a Canadian account, USD for a US one), and they can change it under **Your listings** in their dashboard (`sellers.currency`, `PUT /api/seller/currency`). Buyers see and pay that exact amount, and the US$6 shipping and US$50 free-shipping threshold are CA$6 and CA$50 for a seller in Canadian dollars. Changing currency keeps each price's number, so 20.00 stays 20.00. Orders keep the currency they were paid in.
+
+One Stripe payment charges one currency, so a cart with both is paid in two checkouts, one after the other. The checkout page pays for the first currency in the cart. After Stripe, the shopper is offered the rest, with their delivery address remembered in that browser tab. Sellers are paid from the charge in the currency it settled in, using Stripe's exchange rate, as before.
+
 ## Search Engines and AI Tools
 
 Many crawlers do not run JavaScript, so the pages worth finding arrive with their text, title, description, and [structured data](https://schema.org/Product) already in place:

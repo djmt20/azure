@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "esModuleInterop": true
   },
-  "include": ["index.ts", "seo.ts", "variants.ts", "types/**/*.ts", "schemas/**/*.ts"]
+  "include": ["index.ts", "seo.ts", "variants.ts", "currency.ts", "types/**/*.ts", "schemas/**/*.ts"]
 }

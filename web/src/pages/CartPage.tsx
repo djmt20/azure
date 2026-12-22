@@ -7,7 +7,7 @@ import type { Cart } from '../api/types';
 import { ShippingRows } from '../components/ShippingRows';
 import { useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
-import { FREE_OVER, PER_SELLER, shippingBySeller, shippingTotal } from '../shipping';
+import { byCurrency, FREE_OVER, PER_SELLER } from '../shipping';
 import { lineName, productPath } from '../variants';
 
 
@@ -24,9 +24,9 @@ export function CartPage() {
       setError(errorText(reason, t.cart.loadFailed));
     });
   }, []);
-  const subtotal = useMemo(() => cart?.items.reduce((sum, item) => sum + item.product.price * item.quantity, 0) ?? 0, [cart]);
+  // Amounts in different currencies cannot be added up, so each currency has its own totals.
+  const groups = useMemo(() => byCurrency(cart?.items ?? []), [cart]);
   const pieces = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
-  const shipping = shippingBySeller(cart?.items ?? []);
 
   const updateQuantity = async (productId: string, variantId: string | undefined, quantity: number) => {
     setUpdatingProductId(lineKey(productId, variantId));
@@ -93,7 +93,7 @@ export function CartPage() {
                         : t.outOfStock}
                     </Text>
                   </div>
-                  <strong>{money(product.price * quantity)}</strong>
+                  <strong>{money(product.price * quantity, product.currency)}</strong>
                   <Button
                     appearance="subtle"
                     icon={<DeleteRegular />}
@@ -109,12 +109,18 @@ export function CartPage() {
             </section>
             <Card className="order-summary">
               <span className="eyebrow">{t.cart.summary}</span>
-              <div><span>{t.subtotal}</span><strong>{money(subtotal)}</strong></div>
-              <ShippingRows shipping={shipping} />
-              <div><span>{t.tax}</span><span className="muted">{t.taxLater}</span></div>
-              <div className="summary-total"><strong>{t.totalBeforeTax}</strong><strong>{money(subtotal + shippingTotal(shipping))}</strong></div>
+              {groups.length > 1 && <p className="currency-note">{t.cart.paidSeparately}</p>}
+              {groups.map(({ currency, subtotal, shipping, total }) => (
+                <div className="currency-group" key={currency}>
+                  {groups.length > 1 && <strong className="currency-heading">{t.cart.inCurrency(t.currencyName[currency])}</strong>}
+                  <div><span>{t.subtotal}</span><strong>{money(subtotal, currency)}</strong></div>
+                  <ShippingRows shipping={shipping} />
+                  <div><span>{t.tax}</span><span className="muted">{t.taxLater}</span></div>
+                  <div className="summary-total"><strong>{t.totalBeforeTax}</strong><strong>{money(total, currency)}</strong></div>
+                </div>
+              ))}
               <Button appearance="primary" icon={<ArrowRightRegular />} iconPosition="after" onClick={() => navigate('/checkout')}>{t.cart.checkout}</Button>
-              <p>{t.cart.shippingRule(wholeMoney(PER_SELLER), wholeMoney(FREE_OVER))}</p>
+              <p>{t.cart.shippingRule(...([PER_SELLER, FREE_OVER].map((amount) => groups.map(({ currency }) => wholeMoney(amount, currency)).join(` ${t.or} `)) as [string, string]))}</p>
             </Card>
           </div>
           <Link to="/" className="back-link">{t.cart.keepShopping}</Link>

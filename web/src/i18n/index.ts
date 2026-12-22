@@ -1,3 +1,4 @@
+import type { Currency } from '../api/types';
 import type { Language } from '@marketplace/shared';
 import { useSyncExternalStore } from 'react';
 import { frenchApiError } from './apiErrors';
@@ -43,21 +44,27 @@ function startingLanguage(): Language {
 export function createTranslation(language: Language, browserLanguages: readonly string[] = []) {
   // Keep a regional choice such as en-GB when it matches, so that dates look familiar.
   const locale = browserLanguages.find((tag) => tag.toLowerCase().startsWith(`${language}-`)) ?? `${language}-CA`;
-  const price = (digits?: number) => new Intl.NumberFormat(locale, {
-    style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: digits, maximumFractionDigits: digits,
-  });
-  // Browsers name the currency differently from one region to the next, and often just write $.
-  // Shoppers in Canada need to see that these are US dollars.
-  const inUsDollars = (amount: string) => (language === 'fr' ? `${amount}\u00a0US` : `US${amount}`);
-  const exact = price();
-  const whole = price(0);
+  const formats = new Map<string, Intl.NumberFormat>();
+  const price = (currency: Currency, digits?: number) => {
+    const key = `${currency}:${digits}`;
+    if (!formats.has(key)) {
+      formats.set(key, new Intl.NumberFormat(locale, {
+        style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: digits, maximumFractionDigits: digits,
+      }));
+    }
+    return formats.get(key)!;
+  };
+  // Browsers name a currency differently from one region to the next, and often just write $.
+  // Shoppers need to see which dollars a price is in: US$12.00 or CA$12.00, 12,00 $ US or 12,00 $ CA.
+  const country = { usd: 'US', cad: 'CA' } as const;
+  const named = (amount: string, currency: Currency) => (language === 'fr' ? `${amount}\u00a0${country[currency]}` : `${country[currency]}${amount}`);
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
   const t = messages[language];
   return {
     language,
     t,
-    money: (amount: number) => inUsDollars(exact.format(amount)),
-    wholeMoney: (amount: number) => inUsDollars(whole.format(amount)),
+    money: (amount: number, currency: Currency) => named(price(currency).format(amount), currency),
+    wholeMoney: (amount: number, currency: Currency) => named(price(currency, 0).format(amount), currency),
     date: (value: string) => dates.format(new Date(value)),
     /** What to tell the reader about a failure; `fallback` says which action failed. */
     errorText: (reason: unknown, fallback: string): string => {

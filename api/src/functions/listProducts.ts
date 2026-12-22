@@ -1,6 +1,7 @@
 import { app } from '@azure/functions';
 import { productSearchSchema } from '../../../shared/schemas/validation.js';
-import type { Product, Seller } from '../../../shared/types/entities.js';
+import type { Product } from '../../../shared/types/entities.js';
+import { sellerDetails } from '../services/marketplace.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { validateQuery } from '../middleware/validateRequest.js';
 import { getServices } from '../services/registry.js';
@@ -26,10 +27,10 @@ app.http('listProducts', {
       (!query.q || `${product.name} ${product.description} ${product.category}`.toLowerCase().includes(query.q.toLowerCase())),
     );
     const categories = [...new Set(filtered.map((product) => product.category))].sort();
-    const items = await Promise.all((await withVariants(database, filtered.slice(offset, offset + limit))).map(async (product) => {
-      const seller = await database.findById<Seller>('sellers', product.sellerId);
-      return { ...product, sellerName: seller?.displayName ?? 'Independent maker' };
-    }));
+    const details = sellerDetails(database);
+    const items = await Promise.all((await withVariants(database, filtered.slice(offset, offset + limit))).map(
+      async (product) => ({ ...product, ...await details(product.sellerId) }),
+    ));
     return {
       status: 200,
       jsonBody: {
