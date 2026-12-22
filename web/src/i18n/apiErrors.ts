@@ -22,6 +22,8 @@ export const frenchApiErrors: Record<string, string> = {
   'Complete Stripe onboarding before creating a product': 'Terminez l’inscription à Stripe avant d’ajouter un produit.',
   'Admins cannot create a product without selecting a seller': 'Un administrateur ne peut pas ajouter de produit sans choisir un vendeur.',
   'Admin accounts cannot create seller Stripe accounts': 'Un compte administrateur ne peut pas créer de compte Stripe de vendeur.',
+  'Choose a variant of this product first': 'Choisissez d’abord une variante de ce produit.',
+  'This product has no variants to choose from': 'Ce produit n’a aucune variante à choisir.',
   'This product belongs to another seller': 'Ce produit appartient à un autre vendeur.',
   'Choose the country where your business is based.': 'Choisissez le pays où votre entreprise est établie.',
   'This order has been refunded, so its status can no longer change': 'Cette commande a été remboursée\u00a0: son état ne peut plus changer.',
@@ -44,6 +46,12 @@ export const frenchApiPatterns: Array<{ pattern: RegExp; fixedText: string; fren
     pattern: /^(.+) has only (\d+) units available$/s,
     fixedText: 'units available`',
     french: (product, count) => `Il ne reste que ${count} unité${Number(count) < 2 ? '' : 's'} de ${product}.`,
+  },
+  {
+    // The seller changed or removed this choice after it was put in the cart.
+    pattern: /^Product variant '[^']+' was not found$/,
+    fixedText: "'Product variant'",
+    french: () => 'Ce choix n’est plus offert. Choisissez-en un autre.',
   },
   {
     pattern: /^Only (\d+) units are available\.$/,

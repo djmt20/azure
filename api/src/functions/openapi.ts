@@ -15,8 +15,9 @@ const openApiDocument = {
     '/auth/language': { put: { summary: 'Save the language for emails', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Language saved' } } } },
     '/sellers': { post: { summary: 'Create or update seller profile', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Seller created' } } } },
     '/products': { get: { summary: 'Search products', responses: { '200': { description: 'Product results' } } } },
-    '/products/{slug}': { get: { summary: 'Get product detail', responses: { '200': { description: 'Product detail' }, '404': { description: 'Product not found' } } } },
-    '/cart/items': { post: { summary: 'Add product to cart', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Cart updated' } } } },
+    '/products/{slug}': { get: { summary: 'Get product detail', responses: { '200': { description: 'Product detail, with its options and a price and inventory for each variant' }, '404': { description: 'Product not found' } } } },
+    '/cart/items': { post: { summary: 'Add product to cart; a product with variants needs variantId', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Cart updated' } } } },
+    // A product with variants has a cart line per variant, chosen with ?variantId=.
     '/cart/items/{productId}': {
       put: { summary: 'Set cart item quantity', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Cart updated' }, '404': { description: 'Cart item not found' }, '422': { description: 'Quantity exceeds available inventory' } } },
       delete: { summary: 'Remove product from cart', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Cart updated' } } },

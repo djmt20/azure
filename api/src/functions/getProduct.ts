@@ -5,6 +5,7 @@ import { NotFoundError } from '../errors/errorTypes.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { validateParams } from '../middleware/validateRequest.js';
 import { getServices } from '../services/registry.js';
+import { activeVariants, describeVariants } from '../services/variants.js';
 
 app.http('getProduct', {
   methods: ['GET'],
@@ -15,7 +16,7 @@ app.http('getProduct', {
     const { database } = getServices();
     const product = await database.findOne<Product>('products', { slug, isActive: true });
     if (!product) throw new NotFoundError('Product', slug);
-    const seller = await database.findById<Seller>('sellers', product.sellerId);
-    return { status: 200, jsonBody: { product: { ...product, sellerName: seller?.displayName ?? 'Independent maker' }, seller } };
+    const [seller, variants] = await Promise.all([database.findById<Seller>('sellers', product.sellerId), activeVariants(database, product.id)]);
+    return { status: 200, jsonBody: { product: { ...describeVariants(product, variants.get(product.id)), sellerName: seller?.displayName ?? 'Independent maker' }, seller } };
   }),
 });

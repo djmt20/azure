@@ -9,6 +9,7 @@ import { httpHandler } from '../middleware/httpHandler.js';
 import { validateBody, validateQuery } from '../middleware/validateRequest.js';
 import { SHIPPING_RULE, shippingBySeller, toCents } from '../services/payouts.js';
 import { getServices } from '../services/registry.js';
+import { lineName, resolveLine, type ResolvedLine } from '../services/variants.js';
 import { getPlatformFeeRate, getPublicAppUrl, getStripeClient, stripeOperation, stripeTaxOperation } from '../services/payments.js';
 
 interface CheckoutSessionRecord {
@@ -28,6 +29,8 @@ interface CheckoutSessionItem {
   sellerId: string;
   productId: string;
   productName: string;
+  variantId: string | null;
+  variantLabel: string | null;
   unitPrice: number;
   quantity: number;
 }
@@ -56,16 +59,17 @@ app.http('createCheckoutSession', {
     const cartItems = await database.findAll<CartItem>('cartItems', { filter: { cartId: cart.id } });
     if (cartItems.length === 0) throw new NotFoundError('Cart items', cart.id);
 
-    const lines: Array<{ item: CartItem; product: Product; seller: Seller }> = [];
+    const lines: Array<{ item: CartItem; product: Product; seller: Seller; line: ResolvedLine }> = [];
     for (const item of cartItems) {
       const product = await database.findById<Product>('products', item.productId);
       if (!product || !product.isActive) throw new NotFoundError('Product', item.productId);
-      if (item.quantity > product.inventory) {
-        throw new PaymentRequiredError(`${product.name} has only ${product.inventory} units available`);
+      const line = await resolveLine(database, product, item.variantId);
+      if (item.quantity > line.inventory) {
+        throw new PaymentRequiredError(`${lineName(product.name, line.label)} has only ${line.inventory} units available`);
       }
       const seller = await database.findById<Seller>('sellers', product.sellerId);
       if (!seller) throw new NotFoundError('Seller', product.sellerId);
-      lines.push({ item, product, seller });
+      lines.push({ item, product, seller, line });
     }
 
     const stripeClient = getStripeClient();
@@ -107,33 +111,35 @@ app.http('createCheckoutSession', {
         createdAt: now,
         updatedAt: now,
       });
-      for (const { item, product } of lines) {
+      for (const { item, product, line } of lines) {
         await trx.create<CheckoutSessionItem>('checkoutSessionItems', {
           id: randomUUID(),
           checkoutSessionId: localSessionId,
           sellerId: product.sellerId,
           productId: product.id,
           productName: product.name,
-          unitPrice: product.price,
+          variantId: line.variantId,
+          variantLabel: line.label,
+          unitPrice: line.price,
           quantity: item.quantity,
         });
       }
     });
 
-    const shipping = shippingBySeller(lines.map(({ item, product }) => ({
-      sellerId: product.sellerId, unitPrice: product.price, quantity: item.quantity,
+    const shipping = shippingBySeller(lines.map(({ item, product, line }) => ({
+      sellerId: product.sellerId, unitPrice: line.price, quantity: item.quantity,
     })), SHIPPING_RULE);
-    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = lines.map(({ item, product }) => ({
+    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = lines.map(({ item, product, line }) => ({
       quantity: item.quantity,
       price_data: {
         currency: 'usd',
         product_data: {
-          name: product.name,
+          name: lineName(product.name, line.label).slice(0, 250),
           // Stripe rejects an empty description, so leave it out when the seller has not written one.
           description: product.description.trim().slice(0, 500) || undefined,
-          metadata: { marketplace_product_id: product.id, marketplace_seller_id: product.sellerId },
+          metadata: { marketplace_product_id: product.id, marketplace_seller_id: product.sellerId, ...(line.variantId ? { marketplace_variant_id: line.variantId } : {}) },
         },
-        unit_amount: toCents(product.price),
+        unit_amount: toCents(line.price),
         tax_behavior: 'exclusive',
       },
     }));

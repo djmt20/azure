@@ -8,6 +8,7 @@ import { ShippingRows } from '../components/ShippingRows';
 import { useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
 import { shippingBySeller, shippingTotal } from '../shipping';
+import { lineName } from '../variants';
 import { deliveryCountries, regionOptions, type DeliveryCountry } from '../regions';
 
 export function CheckoutPage() {
@@ -46,11 +47,11 @@ export function CheckoutPage() {
   const country = shipping.country as DeliveryCountry;
   const totalBeforeTax = subtotal + shippingTotal(sellerShipping);
 
-  const removeItem = async (productId: string) => {
-    setRemovingId(productId);
+  const removeItem = async (productId: string, variantId?: string) => {
+    setRemovingId(`${productId}:${variantId ?? ''}`);
     setError('');
     try {
-      setCart(await api.removeFromCart(productId));
+      setCart(await api.removeFromCart(productId, variantId));
     } catch (reason) {
       setError(errorText(reason, t.cart.removeFailed));
     } finally {
@@ -107,7 +108,7 @@ export function CheckoutPage() {
           </section></fieldset>
           <Button type="submit" appearance="primary" size="large" icon={<ArrowRightRegular />} iconPosition="after" disabled={submitting || removingId !== null}>{submitting ? t.checkout.opening : t.checkout.pay}</Button>
         </form>
-        <Card className="checkout-summary"><span className="eyebrow">{t.checkout.yourOrder}</span>{cart.items.map((item) => <div className="checkout-summary-item" key={item.product.id}><img src={item.product.image} alt="" /><div><strong>{item.product.name}</strong><small>{item.quantity} × {money(item.product.price)}</small></div><span>{money(item.lineTotal)}</span><Button appearance="subtle" icon={<DeleteRegular />} aria-label={t.removeItem(item.product.name)} title={t.remove} disabled={submitting || removingId !== null} onClick={() => void removeItem(item.product.id)} /></div>)}<div className="checkout-totals"><div><span>{t.subtotal}</span><strong>{money(subtotal)}</strong></div><ShippingRows shipping={sellerShipping} /><div><span>{t.tax}</span><span className="muted">{t.taxLater}</span></div><div className="summary-total"><span>{t.totalBeforeTax}</span><strong>{money(totalBeforeTax)}</strong></div></div></Card>
+        <Card className="checkout-summary"><span className="eyebrow">{t.checkout.yourOrder}</span>{cart.items.map((item) => <div className="checkout-summary-item" key={`${item.product.id}:${item.variantId ?? ''}`}><img src={item.product.image} alt="" /><div><strong>{item.product.name}</strong>{item.variantLabel && <small>{item.variantLabel}</small>}<small>{item.quantity} × {money(item.product.price)}</small></div><span>{money(item.lineTotal)}</span><Button appearance="subtle" icon={<DeleteRegular />} aria-label={t.removeItem(lineName(item.product.name, item.variantLabel))} title={t.remove} disabled={submitting || removingId !== null} onClick={() => void removeItem(item.product.id, item.variantId)} /></div>)}<div className="checkout-totals"><div><span>{t.subtotal}</span><strong>{money(subtotal)}</strong></div><ShippingRows shipping={sellerShipping} /><div><span>{t.tax}</span><span className="muted">{t.taxLater}</span></div><div className="summary-total"><span>{t.totalBeforeTax}</span><strong>{money(totalBeforeTax)}</strong></div></div></Card>
       </div>
     </main>
   );

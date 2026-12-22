@@ -28,6 +28,7 @@ const tables: Record<string, string> = {
   adminUser: 'admin_users', adminUsers: 'admin_users',
   seller: 'sellers', sellers: 'sellers',
   product: 'products', products: 'products',
+  productVariant: 'product_variants', productVariants: 'product_variants',
   cart: 'carts', carts: 'carts',
   cartItem: 'cart_items', cartItems: 'cart_items',
   order: 'orders', orders: 'orders',
@@ -64,8 +65,9 @@ function tableName(collection: string): string {
 function whereClause(filter: Record<string, unknown>, startAt = 1): { sql: string; values: unknown[] } {
   const entries = Object.entries(filter);
   return {
+    // Numbered by position, so every entry takes a number even when IS NULL does not use it.
     sql: entries.length
-      ? ` WHERE ${entries.map(([key], index) => `"${toSnake(key)}" = $${startAt + index}`).join(' AND ')}`
+      ? ` WHERE ${entries.map(([key, value], index) => `"${toSnake(key)}" ${value === null ? `IS NULL AND $${startAt + index}::text IS NULL` : `= $${startAt + index}`}`).join(' AND ')}`
       : '',
     values: entries.map(([, value]) => value),
   };
@@ -181,7 +183,7 @@ export class InMemoryDatabaseService implements IDatabaseService {
   async findAll<T>(collection: string, options: QueryOptions = {}): Promise<T[]> {
     let rows = [...this.collection(collection).values()];
     if (options.filter) {
-      rows = rows.filter((row) => Object.entries(options.filter!).every(([key, value]) => row[key] === value));
+      rows = rows.filter((row) => Object.entries(options.filter!).every(([key, value]) => (value === null ? row[key] == null : row[key] === value)));
     }
     if (options.orderBy) {
       const key = options.orderBy;

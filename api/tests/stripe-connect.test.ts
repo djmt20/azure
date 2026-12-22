@@ -35,7 +35,8 @@ vi.mock('../src/services/payments.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/services/payments.js')>(),
   getStripeClient: () => ({
     v2: { core: { accounts: { create: mocks.accountCreate, retrieve: mocks.accountRetrieve }, accountLinks: { create: mocks.linkCreate }, events: { retrieve: mocks.eventRetrieve } } },
-    products: { create: mocks.productCreate },
+    products: { create: mocks.productCreate, update: async () => ({}) },
+    prices: { create: async () => ({ id: 'price_new' }) },
     customers: { create: mocks.customerCreate },
     checkout: { sessions: { create: mocks.checkoutCreate, retrieve: mocks.sessionRetrieve, listLineItems: mocks.lineItemList } },
     webhooks: { constructEvent: mocks.constructEvent },
@@ -62,6 +63,12 @@ await import('../src/functions/listOrders.js');
 await import('../src/functions/checkSellerPayouts.js');
 await import('../src/functions/updateSellerOrder.js');
 await import('../src/functions/saveLanguage.js');
+await import('../src/functions/addCartItem.js');
+await import('../src/functions/updateCartItem.js');
+await import('../src/functions/removeCartItem.js');
+await import('../src/functions/getCart.js');
+await import('../src/functions/getProduct.js');
+const { sellerProductSchema } = await import('../../shared/schemas/validation.js');
 const { SHIPPING_RULE, shippingBySeller, splitSellerPayouts } = await import('../src/services/payouts.js');
 
 const sellerId = '00000000-0000-4000-8000-000000000001';
@@ -766,5 +773,130 @@ describe('Stripe Connect integration', () => {
     expect(await database.count('orders')).toBe(1);
     expect(mocks.transferCreate).not.toHaveBeenCalled();
     expect((await invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' })).jsonBody.duplicate).toBe(true);
+  });
+
+  describe('product variants', () => {
+    const options = [{ name: 'Size', values: ['S', 'M'] }, { name: 'Colour', values: ['Red', 'Blue'] }];
+    const grid = [
+      { values: ['S', 'Red'], price: 40, inventory: 3 }, { values: ['S', 'Blue'], price: 40, inventory: 0 },
+      { values: ['M', 'Red'], price: 45, inventory: 2 }, { values: ['M', 'Blue'], price: 45, inventory: 1 },
+    ];
+    const suit = { name: 'Suit', slug: 'suit', category: 'Clothing', description: 'Wool', price: 1, inventory: 1, options, variants: grid };
+    const body = { cartId, shippingAddress: { name: 'Buyer', line1: '1 Main', city: 'Town', region: 'CA', postalCode: '90001', country: 'US' } };
+    const variantOf = (product: any, ...values: string[]) => product.variants.find((variant: any) => variant.values.join() === values.join());
+    let suitProduct: any;
+
+    beforeEach(async () => {
+      mocks.productCreate.mockResolvedValue({ id: 'prod_suit' });
+      suitProduct = (await invoke('createSellerProduct', suit)).jsonBody.product;
+      await database.create('carts', { id: cartId, userId });
+      mocks.paymentIntentRetrieve.mockResolvedValue({ latest_charge: { id: 'ch_test', balance_transaction: { currency: 'usd', exchange_rate: null } } });
+      mocks.transferList.mockResolvedValue({ data: [] });
+      mocks.transferCreate.mockResolvedValue({ id: 'tr_1' });
+    });
+
+    it.each([
+      ['a missing combination', grid.slice(1)],
+      ['a repeated combination', [...grid.slice(1), grid[1]]],
+      ['an unknown value', [...grid.slice(1), { values: ['XL', 'Red'], price: 1, inventory: 1 }]],
+    ])('refuses %s', (_, variants) => {
+      expect(sellerProductSchema.safeParse({ ...suit, variants }).success).toBe(false);
+    });
+
+    it('refuses repeated names or values, and variants without names', () => {
+      expect(sellerProductSchema.safeParse({ ...suit, options: [options[0], { name: 'size', values: ['Red', 'Blue'] }] }).success).toBe(false);
+      expect(sellerProductSchema.safeParse({ ...suit, options: [{ name: 'Size', values: ['S', 's'] }], variants: [] }).success).toBe(false);
+      expect(sellerProductSchema.safeParse({ ...suit, options: [], variants: grid }).success).toBe(false);
+      expect(sellerProductSchema.safeParse({ ...suit, options: [], variants: [] }).success).toBe(true);
+    });
+
+    it('saves a price and stock for each combination, and sums them up for the product', async () => {
+      expect(suitProduct).toMatchObject({ price: 40, inventory: 6, optionNames: ['Size', 'Colour'], options });
+      expect(suitProduct.variants.map((variant: any) => [variant.values.join('/'), variant.price, variant.inventory]))
+        .toEqual([['S/Red', 40, 3], ['S/Blue', 40, 0], ['M/Red', 45, 2], ['M/Blue', 45, 1]]);
+      const shown = (await invoke('getProduct', {}, {}, { slug: 'suit' })).jsonBody.product;
+      expect(shown).toMatchObject({ options, variants: suitProduct.variants });
+    });
+
+    it('asks for a variant, and keeps each one on its own cart line', async () => {
+      expect((await invoke('addCartItem', { productId: suitProduct.id, quantity: 1 })).status).toBe(422);
+      const smallRed = variantOf(suitProduct, 'S', 'Red');
+      const mediumRed = variantOf(suitProduct, 'M', 'Red');
+      await invoke('addCartItem', { productId: suitProduct.id, variantId: smallRed.id, quantity: 1 });
+      await invoke('addCartItem', { productId: suitProduct.id, variantId: smallRed.id, quantity: 1 });
+      const { cart } = (await invoke('addCartItem', { productId: suitProduct.id, variantId: mediumRed.id, quantity: 1 })).jsonBody;
+      expect(cart.items.map((item: any) => [item.variantLabel, item.quantity, item.product.price, item.lineTotal]))
+        .toEqual([['Size: S, Colour: Red', 2, 40, 80], ['Size: M, Colour: Red', 1, 45, 45]]);
+      expect(cart.total).toBe(125);
+      // Every cart answer names the maker, not only the one from GET /cart.
+      expect(cart.items[0].product.sellerName).toEqual(expect.any(String));
+      expect(cart.items[0].product.sellerName).not.toBe(suitProduct.sellerId);
+    });
+
+    it('checks the stock of the chosen variant and changes only that line', async () => {
+      const mediumBlue = variantOf(suitProduct, 'M', 'Blue');
+      const smallRed = variantOf(suitProduct, 'S', 'Red');
+      await invoke('addCartItem', { productId: suitProduct.id, variantId: mediumBlue.id, quantity: 1 });
+      await invoke('addCartItem', { productId: suitProduct.id, variantId: smallRed.id, quantity: 1 });
+      const line = (variantId: string) => ({ method: 'PUT', url: 'http://localhost/api/test', params: { productId: suitProduct.id }, query: new URLSearchParams({ variantId }), headers: new Headers(), json: async () => ({ quantity: 2 }) });
+      const tooMany = await mocks.handlers.get('updateCartItem')!(line(mediumBlue.id), { invocationId: 'test' });
+      expect(tooMany.jsonBody.error.message).toBe('Only 1 units are available.');
+      const changed = await mocks.handlers.get('updateCartItem')!(line(smallRed.id), { invocationId: 'test' });
+      expect(changed.jsonBody.cart.items.map((item: any) => item.quantity)).toEqual([1, 2]);
+      const removed = await mocks.handlers.get('removeCartItem')!({ ...line(mediumBlue.id), method: 'DELETE' }, { invocationId: 'test' });
+      expect(removed.jsonBody.cart.items.map((item: any) => item.variantLabel)).toEqual(['Size: S, Colour: Red']);
+    });
+
+    it('charges the variant price, names it, takes its stock, and clears only the bought line', async () => {
+      const mediumRed = variantOf(suitProduct, 'M', 'Red');
+      await invoke('addCartItem', { productId: suitProduct.id, variantId: mediumRed.id, quantity: 2 });
+      expect((await invoke('createCheckoutSession', body)).status).toBe(201);
+      const [line] = mocks.checkoutCreate.mock.calls[0][0].line_items;
+      expect([line.price_data.product_data.name, line.price_data.unit_amount, line.quantity]).toEqual(['Suit (Size: M, Colour: Red)', 4500, 2]);
+      // Added after checkout began, so it stays in the cart.
+      await invoke('addCartItem', { productId: suitProduct.id, variantId: variantOf(suitProduct, 'S', 'Red').id, quantity: 1 });
+      const { metadata } = mocks.checkoutCreate.mock.calls[0][0];
+      mocks.constructEvent.mockReturnValue({ id: 'evt_v', type: 'checkout.session.completed', data: { object: { id: 'cs_test', payment_status: 'paid', payment_intent: 'pi_test', metadata } } });
+      expect((await invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' })).jsonBody).toMatchObject({ fulfilled: true });
+      expect(await database.findAll('orderItems')).toEqual([expect.objectContaining({ variantId: mediumRed.id, variantLabel: 'Size: M, Colour: Red', unitPrice: 45, quantity: 2 })]);
+      expect(await database.findById('productVariants', mediumRed.id)).toMatchObject({ inventory: 0 });
+      expect(await database.findById('products', suitProduct.id)).toMatchObject({ inventory: 4 });
+      const left = (await invoke('getCart')).jsonBody.cart.items;
+      expect(left.map((item: any) => item.variantLabel)).toEqual(['Size: S, Colour: Red']);
+      const order = (await invoke('listSellerOrders')).jsonBody.items[0];
+      expect(order.items[0]).toMatchObject({ productName: 'Suit', variantLabel: 'Size: M, Colour: Red' });
+    });
+
+    it('refuses to check out more than a variant has', async () => {
+      const mediumBlue = variantOf(suitProduct, 'M', 'Blue');
+      await database.create('cartItems', { id: 'too-many', cartId, productId: suitProduct.id, variantId: mediumBlue.id, quantity: 3 });
+      const response = await invoke('createCheckoutSession', body);
+      expect(response.status).toBe(402);
+      expect(response.jsonBody.error.message).toBe('Suit (Size: M, Colour: Blue) has only 1 units available');
+    });
+
+    it('keeps variants that orders refer to, and empties cart lines for removed ones', async () => {
+      const smallBlue = variantOf(suitProduct, 'S', 'Blue');
+      const mediumRed = variantOf(suitProduct, 'M', 'Red');
+      await invoke('addCartItem', { productId: suitProduct.id, variantId: mediumRed.id, quantity: 1 });
+      await database.create('cartItems', { id: 'small-blue', cartId, productId: suitProduct.id, variantId: smallBlue.id, quantity: 1 });
+      const smallOnly = { ...suit, options: [{ name: 'Size', values: ['S', 'M'] }], variants: [{ values: ['S'], price: 30, inventory: 4 }, { values: ['M'], price: 32, inventory: 0 }] };
+      const updated = (await invoke('updateSellerProduct', smallOnly, {}, { id: suitProduct.id })).jsonBody.product;
+      expect(updated).toMatchObject({ price: 30, inventory: 4, optionNames: ['Size'] });
+      expect(updated.variants).toHaveLength(2);
+      expect(await database.findById('productVariants', smallBlue.id)).toMatchObject({ isActive: false });
+      expect((await invoke('getCart')).jsonBody.cart.items).toEqual([]);
+      const plain = (await invoke('updateSellerProduct', { ...suit, options: [], variants: [], price: 25, inventory: 9 }, {}, { id: suitProduct.id })).jsonBody.product;
+      expect(plain).toMatchObject({ price: 25, inventory: 9, options: [], variants: [] });
+      expect((await invoke('addCartItem', { productId: suitProduct.id, quantity: 1 })).status).toBe(200);
+    });
+
+    it('puts refunded items back into their variant', async () => {
+      const { changeStock } = await import('../src/services/variants.js');
+      const smallBlue = variantOf(suitProduct, 'S', 'Blue');
+      await changeStock(database, suitProduct.id, smallBlue.id, 2);
+      expect(await database.findById('productVariants', smallBlue.id)).toMatchObject({ inventory: 2 });
+      expect(await database.findById('products', suitProduct.id)).toMatchObject({ inventory: 8 });
+    });
   });
 });

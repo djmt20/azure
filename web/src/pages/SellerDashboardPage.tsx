@@ -18,6 +18,7 @@ import { deliveryCountries } from '../regions';
 
 type DashboardView = 'overview' | 'listings' | 'orders';
 
+import { optionsFrom, VariantEditor, variantInput, variantRowsFor, type OptionRow, type VariantCells } from '../components/VariantEditor';
 const emptyProduct: SellerProductInput = {
   name: '',
   slug: '',
@@ -26,6 +27,8 @@ const emptyProduct: SellerProductInput = {
   price: 0,
   inventory: 0,
   imageUrl: '',
+  options: [],
+  variants: [],
 };
 
 function slugify(value: string): string {
@@ -44,6 +47,9 @@ export function SellerDashboardPage() {
   );
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<SellerProductInput>(emptyProduct);
+  const [optionRows, setOptionRows] = useState<OptionRow[]>([]);
+  const [variantCells, setVariantCells] = useState<VariantCells>({});
+  const hasVariants = optionsFrom(optionRows).length > 0;
   const [productSlugTouched, setProductSlugTouched] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -140,6 +146,8 @@ export function SellerDashboardPage() {
     setEditingId(null);
     setProductSlugTouched(false);
     setForm(emptyProduct);
+    setOptionRows([]);
+    setVariantCells({});
     setEditorOpen(true);
     setError('');
     setNotice('');
@@ -156,7 +164,12 @@ export function SellerDashboardPage() {
       price: product.price,
       inventory: product.inventory,
       imageUrl: product.image,
+      options: product.options,
+      variants: [],
     });
+    const { rows, cells } = variantRowsFor(product);
+    setOptionRows(rows);
+    setVariantCells(cells);
     setEditorOpen(true);
     setError('');
     setNotice('');
@@ -174,12 +187,18 @@ export function SellerDashboardPage() {
       setError(t.seller.slugShort);
       return;
     }
+    const chosen = variantInput(optionRows, variantCells, form, t);
+    if ('problem' in chosen) {
+      setError(chosen.problem);
+      return;
+    }
+    const input = { ...form, ...chosen };
     setSaving(true);
     setError('');
     try {
       const saved = editingId
-        ? await api.updateSellerProduct(editingId, form)
-        : await api.createSellerProduct(form);
+        ? await api.updateSellerProduct(editingId, input)
+        : await api.createSellerProduct(input);
       setProducts((current) => editingId
         ? current.map((product) => product.id === editingId ? saved : product)
         : [saved, ...current]);
@@ -349,10 +368,11 @@ export function SellerDashboardPage() {
                   <label>{t.seller.productName}<input required maxLength={200} value={form.name} onChange={(event) => { const name = event.target.value; setForm((current) => ({ ...current, name, slug: productSlugTouched ? current.slug : slugify(name) })); }} /></label>
                   <label>{t.seller.slug}<input required minLength={2} maxLength={80} value={form.slug} aria-describedby="product-slug-help" onChange={(event) => { setProductSlugTouched(true); setForm({ ...form, slug: slugify(event.target.value) }); }} /><small id="product-slug-help" className="seller-field-help">{t.seller.slugHelp}</small></label>
                   <label>{t.seller.category}<input required maxLength={100} value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label>
-                  <label>{t.seller.priceField}<input required type="number" min="0" max="1000000" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: Number(event.target.value) })} /></label>
-                  <label>{t.seller.inventory}<input required type="number" min="0" max="1000000" step="1" value={form.inventory} onChange={(event) => setForm({ ...form, inventory: Number(event.target.value) })} /></label>
+                  {!hasVariants && <label>{t.seller.priceField}<input required type="number" min="0" max="1000000" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: Number(event.target.value) })} /></label>}
+                  {!hasVariants && <label>{t.seller.inventory}<input required type="number" min="0" max="1000000" step="1" value={form.inventory} onChange={(event) => setForm({ ...form, inventory: Number(event.target.value) })} /></label>}
                   <label className="seller-form-wide">{t.seller.imageUrl}<input type="url" maxLength={2048} placeholder="https://…" value={form.imageUrl} onChange={(event) => setForm({ ...form, imageUrl: event.target.value })} /></label>
                   <label className="seller-form-wide">{t.seller.description}<textarea maxLength={5000} rows={4} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+                  <VariantEditor rows={optionRows} cells={variantCells} price={form.price} onRows={setOptionRows} onCells={setVariantCells} />
                 </div>
                 <div className="editor-actions"><Button appearance="secondary" type="button" onClick={closeEditor}>{t.cancel}</Button><Button appearance="primary" type="submit" disabled={saving}>{saving ? t.seller.saving : editingId ? t.seller.save : t.seller.addProduct}</Button></div>
               </form>
@@ -368,7 +388,7 @@ export function SellerDashboardPage() {
                 {products.map((product) => <tr role="row" key={product.id}>
                   <td role="cell"><button type="button" className="seller-product-cell seller-product-cell-button" onClick={() => openEdit(product)} aria-label={t.seller.editDetailsFor(product.name)}>{product.image ? <img src={product.image} alt="" /> : <span className="seller-product-placeholder" aria-hidden="true">{product.name.slice(0, 2).toUpperCase()}</span>}<div><strong>{product.name}</strong><small>/{product.slug}</small></div></button></td>
                   <td role="cell" data-label={t.seller.category}>{product.category}</td>
-                  <td role="cell" data-label={t.seller.price}>{money(product.price)}</td>
+                  <td role="cell" data-label={t.seller.price}>{product.variants.length && Math.max(...product.variants.map(({ price }) => price)) > product.price ? t.product.from(money(product.price)) : money(product.price)}</td>
                   <td role="cell" data-label={t.seller.inventory}>{product.inventory}</td>
                   <td role="cell" data-label={t.purchases.status}><Badge appearance="tint" color={product.inventory > 0 ? 'success' : 'warning'}>{product.inventory > 0 ? t.seller.live : t.outOfStock}</Badge></td>
                   <td role="cell"><div className="seller-product-actions"><Button appearance="secondary" size="small" icon={<EditRegular />} aria-label={t.seller.editDetailsFor(product.name)} onClick={() => openEdit(product)}>{t.seller.editDetails}</Button><Button appearance="subtle" size="small" icon={<DeleteRegular />} className="seller-remove-product" aria-label={t.seller.deleteItem(product.name)} disabled={deletingId === product.id} onClick={() => void removeProduct(product)}>{deletingId === product.id ? t.seller.deleting : t.seller.delete}</Button></div></td>

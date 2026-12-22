@@ -1,3 +1,4 @@
+import { lineName } from './variants.js';
 import type { Order, OrderItem, Seller, User } from '../../../shared/types/entities.js';
 import type { IDatabaseService } from './database.js';
 import type { OrderSummary } from './emailText.js';
@@ -8,7 +9,7 @@ async function summarize(database: IDatabaseService, order: Order): Promise<Orde
   const items = await database.findAll<OrderItem>('orderItems', { filter: { orderId: order.id } });
   return {
     id: order.id,
-    items: items.map((item) => `${item.productName} × ${item.quantity}`).join(', '),
+    items: items.map((item) => `${lineName(item.productName, item.variantLabel)} × ${item.quantity}`).join(', '),
     total: order.total,
     link: `${getPublicAppUrl()}/seller/dashboard?view=orders`,
   };

@@ -1,4 +1,5 @@
-import type { Language, Product, Seller } from '../../../shared/types/entities.js';
+import type { Language, Product, ProductVariant, Seller } from '../../../shared/types/entities.js';
+import { optionsFromVariants } from '../../../shared/variants.js';
 import { escapeHtml, fillPage, renderHead, shorten } from '../../../shared/seo.js';
 import type { IDatabaseService } from './database.js';
 import { SHIPPING_RULE } from './payouts.js';
@@ -23,6 +24,7 @@ const words = {
     madeBy: (seller: string) => `Made by ${seller}`,
     category: 'Category:',
     price: 'Price:',
+    from: (price: string) => `from ${price}`,
     inStock: 'Ready to ship',
     outOfStock: 'Out of stock',
     shipping: (cost: string, over: string) => `Shipping is ${cost} per seller, or free when you spend over ${over} with that seller.`,
@@ -38,6 +40,7 @@ const words = {
     madeBy: (seller: string) => `Fabriqué par ${seller}`,
     category: 'Catégorie\u00a0:',
     price: 'Prix\u00a0:',
+    from: (price: string) => `à partir de ${price}`,
     inStock: 'Prêt à expédier',
     outOfStock: 'En rupture de stock',
     shipping: (cost: string, over: string) => `Livraison à ${cost} par vendeur, ou gratuite pour plus de ${over} d’achats chez ce vendeur.`,
@@ -81,12 +84,17 @@ const productLinks = (language: Language, items: ListedProduct[]) => `<ul>${item
 const page = (language: Language, content: string) =>
   `<main class="page-shell"><p><a href="${prefix(language) || '/'}">${escapeHtml(words[language].home)}</a></p>${content}</main>`;
 
-export function productPage(template: string, site: string, language: Language, listing: ListedProduct, others: ListedProduct[]): string {
+export function productPage(template: string, site: string, language: Language, listing: ListedProduct, others: ListedProduct[], variants: ProductVariant[] = []): string {
   const { product, seller, findable } = listing;
   const text = words[language];
   const description = (language === 'fr' && product.descriptionFr) || (product.description ?? '');
   const image = /^https?:\/\//.test(product.imageUrl ?? '') ? product.imageUrl : undefined;
   const available = product.inventory > 0;
+  const prices = variants.map(({ price }) => Number(price));
+  const [low, high] = prices.length ? [Math.min(...prices), Math.max(...prices)] : [Number(product.price), Number(product.price)];
+  const priceText = low === high ? text.money(low) : text.from(text.money(low));
+  const choices = variants.length ? optionsFromVariants(product.optionNames ?? [], variants) : [];
+  const availability = `https://schema.org/${available ? 'InStock' : 'OutOfStock'}`;
   const pages = addresses(site, productPath(product));
   const head = renderHead({
     language,
@@ -104,13 +112,21 @@ export function productPage(template: string, site: string, language: Language, 
       sku: product.slug,
       ...(image && { image: [image] }),
       ...(seller && { brand: { '@type': 'Brand', name: seller } }),
-      offers: {
+      offers: low === high ? {
         '@type': 'Offer',
         url: pages[language],
-        price: Number(product.price).toFixed(2),
+        price: low.toFixed(2),
         priceCurrency: 'USD',
-        availability: `https://schema.org/${available ? 'InStock' : 'OutOfStock'}`,
+        availability,
         ...(seller && { seller: { '@type': 'Organization', name: seller } }),
+      } : {
+        '@type': 'AggregateOffer',
+        url: pages[language],
+        lowPrice: low.toFixed(2),
+        highPrice: high.toFixed(2),
+        offerCount: variants.length,
+        priceCurrency: 'USD',
+        availability,
       },
     }],
   });
@@ -119,7 +135,8 @@ export function productPage(template: string, site: string, language: Language, 
     ...(image ? [`<img src="${escapeHtml(image)}" alt="${escapeHtml(product.name)}" width="320" />`] : []),
     ...(seller ? [`<p>${escapeHtml(text.madeBy(seller))}</p>`] : []),
     `<p>${escapeHtml(description)}</p>`,
-    `<p>${text.price} ${text.money(product.price)}. ${available ? text.inStock : text.outOfStock}. ${text.category} ${escapeHtml(product.category)}.</p>`,
+    `<p>${text.price} ${priceText}. ${available ? text.inStock : text.outOfStock}. ${text.category} ${escapeHtml(product.category)}.</p>`,
+    ...choices.map(({ name, values }) => `<p>${escapeHtml(name)}: ${values.map(escapeHtml).join(', ')}</p>`),
     `<p>${shippingLine(language)}</p>`,
     ...(others.length ? [`<h2>${text.more}</h2>`, productLinks(language, others)] : []),
   ].join(''));

@@ -14,6 +14,7 @@ import { getServices } from '../services/registry.js';
 import { findSellerForUser } from '../services/marketplace.js';
 import { getStripeClient, stripeOperation } from '../services/payments.js';
 import { frenchDescription } from '../services/translation.js';
+import { activeVariants, describeVariants, productSummary, saveVariants, withVariants } from '../services/variants.js';
 
 async function requireSeller(request: Parameters<typeof requireUser>[0]) {
   const { auth, database } = getServices();
@@ -36,7 +37,7 @@ app.http('listSellerProducts', {
       orderBy: 'createdAt',
       orderDirection: 'desc',
     });
-    return { status: 200, jsonBody: { items: products, total: products.length } };
+    return { status: 200, jsonBody: { items: await withVariants(database, products), total: products.length } };
   }),
 });
 
@@ -46,7 +47,8 @@ app.http('createSellerProduct', {
   route: 'seller/products',
   handler: httpHandler(async (request) => {
     validateQuery(request, emptyQuerySchema);
-    const input = await validateBody(request, sellerProductSchema);
+    const { options, variants, ...fields } = await validateBody(request, sellerProductSchema);
+    const input = { ...fields, ...productSummary(fields, variants) };
     const { seller, database } = await requireSeller(request);
     if (!seller) throw new ForbiddenError('Admins cannot create a product without selecting a seller');
     const slugOwner = await database.findOne<Product>('products', { slug: input.slug });
@@ -61,18 +63,24 @@ app.http('createSellerProduct', {
       metadata: { marketplace_product_id: productId, marketplace_seller_id: seller.id, connected_account_id: seller.stripeAccountId! },
     }, { idempotencyKey: `product-${productId}` }));
     const now = new Date().toISOString();
-    const product = await database.create<Product>('products', {
-      id: productId,
-      sellerId: seller.id,
-      stripeProductId: stripeProduct.id,
-      ...input,
-      descriptionFr: await frenchDescription(input.description),
-      imageUrl: input.imageUrl || undefined,
-      isActive: true,
-      createdAt: now,
-      updatedAt: now,
+    const descriptionFr = await frenchDescription(input.description);
+    const product = await database.transaction(async (trx) => {
+      const created = await trx.create<Product>('products', {
+        id: productId,
+        sellerId: seller.id,
+        stripeProductId: stripeProduct.id,
+        ...input,
+        optionNames: options.map(({ name }) => name),
+        descriptionFr,
+        imageUrl: input.imageUrl || undefined,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await saveVariants(trx, created.id, variants);
+      return created;
     });
-    return { status: 201, jsonBody: { product } };
+    return { status: 201, jsonBody: { product: describeVariants(product, (await activeVariants(database, product.id)).get(product.id)) } };
   }),
 });
 
@@ -83,7 +91,8 @@ app.http('updateSellerProduct', {
   handler: httpHandler(async (request) => {
     validateQuery(request, emptyQuerySchema);
     const { id } = validateParams(request.params, productIdParamsSchema);
-    const input = await validateBody(request, sellerProductSchema);
+    const { options, variants, ...fields } = await validateBody(request, sellerProductSchema);
+    const input = { ...fields, ...productSummary(fields, variants) };
     const { seller, user, database } = await requireSeller(request);
     const product = await database.findById<Product>('products', id);
     if (!product) throw new NotFoundError('Product', id);
@@ -105,12 +114,18 @@ app.http('updateSellerProduct', {
       }));
     }
     const sameDescription = product.description === input.description && product.descriptionFr;
-    const updated = await database.update<Product>('products', id, {
-      ...input,
-      descriptionFr: sameDescription ? product.descriptionFr : await frenchDescription(input.description),
-      imageUrl: input.imageUrl || undefined,
+    const descriptionFr = sameDescription ? product.descriptionFr : await frenchDescription(input.description);
+    const updated = await database.transaction(async (trx) => {
+      const saved = await trx.update<Product>('products', id, {
+        ...input,
+        optionNames: options.map(({ name }) => name),
+        descriptionFr,
+        imageUrl: input.imageUrl || undefined,
+      });
+      await saveVariants(trx, id, variants);
+      return saved!;
     });
-    return { status: 200, jsonBody: { product: updated } };
+    return { status: 200, jsonBody: { product: describeVariants(updated, (await activeVariants(database, id)).get(id)) } };
   }),
 });
 

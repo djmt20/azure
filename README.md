@@ -93,6 +93,12 @@ Product names and categories are shown as the seller wrote them. Descriptions ar
 
 Emails go out in the language each person last used on the website, which it saves to their account when they sign in or switch. Their text is in `api/src/services/emailText.ts`.
 
+## Product Variants
+
+A seller can give a product up to 3 variants, such as Size and Colour, each with its own values. Every combination (Small Red, Small Blue…) has its own price and stock, up to 100 per product. Shoppers choose each variant on the product page; a sold-out combination shows **Out of Stock**. A product's `price` and `inventory` hold the lowest price and the total stock, which lists and search use. Variant names and values are shown as the seller wrote them, in both languages.
+
+Variants live in `product_variants`. Cart, checkout and order lines keep the `variant_id`; orders also keep the label, such as "Size: M, Colour: Red", so it never changes after a sale. A removed combination is switched off rather than deleted, so past orders still find it, and it leaves every cart. Payment takes stock from the combination and refunds put it back. The rules are in `api/src/services/variants.ts` and `shared/variants.ts`.
+
 ## Search Engines and AI Tools
 
 Many crawlers do not run JavaScript, so the pages worth finding arrive with their text, title, description, and [structured data](https://schema.org/Product) already in place:
