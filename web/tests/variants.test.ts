@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Product, SellerProductInput } from '../src/api/types';
 import { variantInput, variantRowsFor } from '../src/components/VariantEditor';
 import { en } from '../src/i18n/en';
-import { combinations, findVariant, firstChoice, priceRange, productPath } from '../src/variants';
+import { combinations, findVariant, firstChoice, priceRange, productPath, quantityChoices, requestedQuantity } from '../src/variants';
 import { combinations as sharedCombinations } from '../../shared/variants';
 
 const suit = {
@@ -33,6 +33,15 @@ describe('product variants on the website', () => {
   it('starts on the variant a cart or checkout link names, even when sold out', () => {
     expect(productPath('suit', 'c')).toBe('/products/suit?variant=c');
     expect(productPath('suit')).toBe('/products/suit');
+    expect(productPath('suit', 'c', 4)).toBe('/products/suit?variant=c&quantity=4');
+    expect(productPath('mug', undefined, 2)).toBe('/products/mug?quantity=2');
+    expect(productPath('mug', undefined, 1)).toBe('/products/mug');
+  });
+
+  it('carries the quantity over, kept to what a cart line allows', () => {
+    expect([requestedQuantity('4'), requestedQuantity(null), requestedQuantity('0'), requestedQuantity('2.5'), requestedQuantity('x'), requestedQuantity('500')]).toEqual([4, 1, 1, 1, 1, 99]);
+    expect(quantityChoices(1)).toEqual([1, 2, 3]);
+    expect(quantityChoices(5)).toEqual([1, 2, 3, 4, 5]);
     expect(firstChoice(suit, 'c')).toEqual(['M', 'Red']);
     expect(firstChoice(suit, 'a')).toEqual(['S', 'Red']);
     expect(firstChoice(suit, 'gone')).toEqual(['S', 'Blue']);
