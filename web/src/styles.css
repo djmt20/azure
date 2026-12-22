@@ -101,7 +101,9 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .cart-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, .75fr); gap: 35px; align-items: start; }
 .cart-items { display: flex; flex-direction: column; gap: 12px; }
 .cart-item { display: grid; grid-template-columns: 102px minmax(0, 1fr) auto 44px; align-items: center; gap: 17px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--raised); }
-.cart-item img { width: 102px; height: 100px; border-radius: 8px; object-fit: cover; }
+.cart-item-image { display: block; border-radius: 8px; }
+.cart-item-image:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.cart-item img { display: block; width: 102px; height: 100px; border-radius: 8px; object-fit: cover; background: var(--sunken); }
 .cart-item h2 { margin: 3px 0 6px; font-size: 15px; }
 .cart-item h2 a:hover { color: var(--brand); }
 .cart-item > strong { white-space: nowrap; }
