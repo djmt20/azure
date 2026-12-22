@@ -21,6 +21,7 @@ import type {
   CreateAccountInput,
   CreateSellerInput,
   Credentials,
+  Currency,
   MarketplaceUser,
   OrderLabel,
   Product,
@@ -107,7 +108,7 @@ function getStoredUser(): MarketplaceUser | null {
   return null;
 }
 
-type ProductWithVariants = EntityProduct & { sellerName?: string; options?: ProductOption[]; variants?: ProductVariant[] };
+type ProductWithVariants = EntityProduct & { sellerName?: string; currency?: Currency; options?: ProductOption[]; variants?: ProductVariant[] };
 
 function mapProduct(
   product: ProductWithVariants,
@@ -118,6 +119,7 @@ function mapProduct(
     name: product.name,
     sellerId: product.sellerId,
     seller: product.sellerName ?? product.sellerId,
+    currency: product.currency ?? 'usd',
     price: product.price,
     image: product.imageUrl ?? '',
     imageAlt: product.name,
@@ -128,6 +130,13 @@ function mapProduct(
     options: product.options ?? [],
     variants: product.variants ?? [],
   };
+}
+
+/** Amounts in different currencies cannot be added together, so each gets its own total. */
+function addUpByCurrency(orders: Array<{ total: number; currency?: Currency }>): Array<{ currency: Currency; amount: number }> {
+  const totals = new Map<Currency, number>();
+  for (const { total, currency = 'usd' } of orders) totals.set(currency, (totals.get(currency) ?? 0) + total);
+  return [...totals].map(([currency, amount]) => ({ currency, amount }));
 }
 
 const cartLinePath = (productId: string, variantId?: string) =>
@@ -306,6 +315,7 @@ export const liveClient = {
       date: order.createdAt,
       items: describeLines(order.items),
       total: order.total,
+      currency: order.currency ?? 'usd',
       refundedTotal: order.refundedTotal,
       status: mapStatus(order),
     }));
@@ -319,6 +329,15 @@ export const liveClient = {
     const currentUser = getStoredUser();
     if (currentUser) saveUser({ ...currentUser, role: 'seller', sellerId: response.seller.id });
     return response.seller;
+  },
+
+  /** Sets what the seller's prices are in. Their prices keep their numbers. */
+  async saveSellerCurrency(currency: Currency): Promise<Currency> {
+    const response = await request<{ seller: { currency: Currency } }>('/seller/currency', {
+      method: 'PUT',
+      body: JSON.stringify({ currency }),
+    });
+    return response.seller.currency;
   },
 
   async getSellerPaymentStatus(): Promise<SellerPaymentStatus> {
@@ -365,20 +384,22 @@ export const liveClient = {
         items: OrderLine[];
       }>;
       storefrontName: string;
+      storefrontCurrency: Currency | null;
     }>('/seller/orders?limit=100');
     const orders = response.items.map((order) => ({
       id: order.id,
       buyer: order.buyerName,
       seller: order.sellerName,
       total: order.total,
+      currency: order.currency ?? 'usd',
       product: describeLines(order.items),
       status: mapStatus(order),
       refundedTotal: order.refundedTotal,
     }));
     return {
       storefront: response.storefrontName,
-      grossSales: response.items.filter((order) => order.paymentStatus === 'paid')
-        .reduce((sum, order) => sum + order.total, 0),
+      currency: response.storefrontCurrency ?? undefined,
+      grossSales: addUpByCurrency(response.items.filter((order) => order.paymentStatus === 'paid')),
       openOrders: response.items.filter((order) => order.status === 'pending' || order.status === 'processing').length,
       orders,
     };

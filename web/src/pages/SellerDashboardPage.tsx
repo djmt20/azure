@@ -11,7 +11,7 @@ import {
 } from '@fluentui/react-icons';
 import { ApiError } from '../api/client';
 import { api } from '../api/index';
-import type { CreateSellerInput, Product, SellerDashboardData, SellerCountry, SellerOrder, SellerPaymentStatus, SellerProductInput } from '../api/types';
+import type { CreateSellerInput, Currency, Product, SellerDashboardData, SellerCountry, SellerOrder, SellerPaymentStatus, SellerProductInput } from '../api/types';
 import { useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
 import { deliveryCountries } from '../regions';
@@ -58,6 +58,7 @@ export function SellerDashboardPage() {
   const [openingStripe, setOpeningStripe] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [savingCurrency, setSavingCurrency] = useState(false);
   const [profileMissing, setProfileMissing] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [storefrontSlugTouched, setStorefrontSlugTouched] = useState(false);
@@ -211,6 +212,26 @@ export function SellerDashboardPage() {
     }
   };
 
+  // A seller's prices and payments are in their own currency; before the dashboard loads, assume US dollars.
+  const currency: Currency = dashboard?.currency ?? 'usd';
+
+  const changeCurrency = async (next: Currency) => {
+    if (next === currency || !window.confirm(t.seller.confirmCurrency(t.currencyName[next]))) return;
+    setSavingCurrency(true);
+    setError('');
+    setNotice('');
+    try {
+      const saved = await api.saveSellerCurrency(next);
+      setDashboard((current) => current && { ...current, currency: saved });
+      setProducts((current) => current.map((product) => ({ ...product, currency: saved })));
+      setNotice(t.seller.currencySaved(t.currencyName[saved]));
+    } catch (reason) {
+      setError(errorText(reason, t.seller.currencyFailed));
+    } finally {
+      setSavingCurrency(false);
+    }
+  };
+
   const removeProduct = async (product: Product) => {
     if (!window.confirm(t.seller.confirmDelete(product.name))) return;
     setDeletingId(product.id);
@@ -249,7 +270,7 @@ export function SellerDashboardPage() {
     t.seller.confirmRefund(order.buyer, order.product, order.seller),
     async () => {
       const refunded = await api.refundSellerOrder(order.id);
-      return t.seller.refundDone(order.buyer, money(refunded.refundedTotal ?? 0));
+      return t.seller.refundDone(order.buyer, money(refunded.refundedTotal ?? 0, order.currency));
     },
   );
 
@@ -273,7 +294,7 @@ export function SellerDashboardPage() {
 
   const settleRefund = (order: SellerOrder) => updateRefund(
     order,
-    t.seller.confirmRepaid(order.buyer, money(order.refundedTotal ?? 0)),
+    t.seller.confirmRepaid(order.buyer, money(order.refundedTotal ?? 0, order.currency)),
     async () => {
       await api.settleRejectedRefund(order.id);
       return t.seller.repaidDone(order.buyer);
@@ -368,18 +389,18 @@ export function SellerDashboardPage() {
                   <label>{t.seller.productName}<input required maxLength={200} value={form.name} onChange={(event) => { const name = event.target.value; setForm((current) => ({ ...current, name, slug: productSlugTouched ? current.slug : slugify(name) })); }} /></label>
                   <label>{t.seller.slug}<input required minLength={2} maxLength={80} value={form.slug} aria-describedby="product-slug-help" onChange={(event) => { setProductSlugTouched(true); setForm({ ...form, slug: slugify(event.target.value) }); }} /><small id="product-slug-help" className="seller-field-help">{t.seller.slugHelp}</small></label>
                   <label>{t.seller.category}<input required maxLength={100} value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label>
-                  {!hasVariants && <label>{t.seller.priceField}<input required type="number" min="0" max="1000000" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: Number(event.target.value) })} /></label>}
+                  {!hasVariants && <label>{t.seller.priceField(t.currencySymbol[currency])}<input required type="number" min="0" max="1000000" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: Number(event.target.value) })} /></label>}
                   {!hasVariants && <label>{t.seller.inventory}<input required type="number" min="0" max="1000000" step="1" value={form.inventory} onChange={(event) => setForm({ ...form, inventory: Number(event.target.value) })} /></label>}
                   <label className="seller-form-wide">{t.seller.imageUrl}<input type="url" maxLength={2048} placeholder="https://…" value={form.imageUrl} onChange={(event) => setForm({ ...form, imageUrl: event.target.value })} /></label>
                   <label className="seller-form-wide">{t.seller.description}<textarea maxLength={5000} rows={4} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-                  <VariantEditor rows={optionRows} cells={variantCells} price={form.price} onRows={setOptionRows} onCells={setVariantCells} />
+                  <VariantEditor rows={optionRows} cells={variantCells} price={form.price} currency={currency} onRows={setOptionRows} onCells={setVariantCells} />
                 </div>
                 <div className="editor-actions"><Button appearance="secondary" type="button" onClick={closeEditor}>{t.cancel}</Button><Button appearance="primary" type="submit" disabled={saving}>{saving ? t.seller.saving : editingId ? t.seller.save : t.seller.addProduct}</Button></div>
               </form>
             )}
 
             <div className="section-heading dashboard-orders-heading">
-              <div><span className="eyebrow">{t.seller.fromStorefront}</span><h2 id="listings-heading">{t.seller.yourListings}</h2><p className="seller-listings-hint">{t.seller.listingsHint}</p></div>
+              <div><span className="eyebrow">{t.seller.fromStorefront}</span><h2 id="listings-heading">{t.seller.yourListings}</h2><p className="seller-listings-hint">{t.seller.listingsHint}</p>{!isAdmin && <div className="seller-currency"><label htmlFor="seller-currency">{t.seller.currency}</label><select id="seller-currency" value={currency} disabled={savingCurrency} aria-describedby="seller-currency-help" onChange={(event) => void changeCurrency(event.target.value as Currency)}>{(['usd', 'cad'] as const).map((code) => <option key={code} value={code}>{t.currencyName[code]}</option>)}</select><small id="seller-currency-help">{t.seller.currencyHelp}</small></div>}</div>
               <Text className="muted">{t.seller.productCount(products.length)}</Text>
             </div>
             <div className="table-scroll"><table role="table" className="data-table seller-products-table">
@@ -388,7 +409,7 @@ export function SellerDashboardPage() {
                 {products.map((product) => <tr role="row" key={product.id}>
                   <td role="cell"><button type="button" className="seller-product-cell seller-product-cell-button" onClick={() => openEdit(product)} aria-label={t.seller.editDetailsFor(product.name)}>{product.image ? <img src={product.image} alt="" /> : <span className="seller-product-placeholder" aria-hidden="true">{product.name.slice(0, 2).toUpperCase()}</span>}<div><strong>{product.name}</strong><small>/{product.slug}</small></div></button></td>
                   <td role="cell" data-label={t.seller.category}>{product.category}</td>
-                  <td role="cell" data-label={t.seller.price}>{product.variants.length && Math.max(...product.variants.map(({ price }) => price)) > product.price ? t.product.from(money(product.price)) : money(product.price)}</td>
+                  <td role="cell" data-label={t.seller.price}>{product.variants.length && Math.max(...product.variants.map(({ price }) => price)) > product.price ? t.product.from(money(product.price, product.currency)) : money(product.price, product.currency)}</td>
                   <td role="cell" data-label={t.seller.inventory}>{product.inventory}</td>
                   <td role="cell" data-label={t.purchases.status}><Badge appearance="tint" color={product.inventory > 0 ? 'success' : 'warning'}>{product.inventory > 0 ? t.seller.live : t.outOfStock}</Badge></td>
                   <td role="cell"><div className="seller-product-actions"><Button appearance="secondary" size="small" icon={<EditRegular />} aria-label={t.seller.editDetailsFor(product.name)} onClick={() => openEdit(product)}>{t.seller.editDetails}</Button><Button appearance="subtle" size="small" icon={<DeleteRegular />} className="seller-remove-product" aria-label={t.seller.deleteItem(product.name)} disabled={deletingId === product.id} onClick={() => void removeProduct(product)}>{deletingId === product.id ? t.seller.deleting : t.seller.delete}</Button></div></td>
@@ -412,7 +433,7 @@ export function SellerDashboardPage() {
             <div className="table-scroll"><table role="table" className="data-table">
               <thead role="rowgroup"><tr role="row"><th role="columnheader">{t.purchases.order}</th><th role="columnheader">{t.seller.buyer}</th><th role="columnheader">{t.seller.product}</th><th role="columnheader">{t.purchases.status}</th><th role="columnheader"><span className="sr-only">{t.seller.actions}</span></th></tr></thead>
               <tbody role="rowgroup">
-                {dashboard.orders.map((order) => <tr role="row" key={order.id}><td role="cell" data-label={t.purchases.order}>#{order.id}</td><td role="cell" data-label={t.seller.buyer}>{order.buyer}</td><td role="cell" data-label={t.seller.product}>{order.product}{isAdmin && <small className="order-refund-note">{t.seller.soldBy(order.seller, money(order.total))}</small>}</td><td role="cell" data-label={t.purchases.status}><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{t.status[order.status]}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">{t.seller.toBuyer(money(order.refundedTotal))}</small>}{order.status === 'Refund requested' && !isAdmin && <small className="order-refund-note">{t.seller.waitingForApproval}</small>}{order.status === 'Refund rejected' && <small className="order-refund-note">{t.seller.bankRejected(money(order.refundedTotal ?? 0))} {isAdmin ? t.seller.bankRejectedAdmin : t.seller.bankRejectedSeller}</small>}</td><td role="cell"><div className="seller-product-actions">{refundActions(order)}</div></td></tr>)}
+                {dashboard.orders.map((order) => <tr role="row" key={order.id}><td role="cell" data-label={t.purchases.order}>#{order.id}</td><td role="cell" data-label={t.seller.buyer}>{order.buyer}</td><td role="cell" data-label={t.seller.product}>{order.product}{isAdmin && <small className="order-refund-note">{t.seller.soldBy(order.seller, money(order.total, order.currency))}</small>}</td><td role="cell" data-label={t.purchases.status}><Badge color={order.status === 'Delivered' ? 'success' : 'warning'} appearance="tint">{t.status[order.status]}</Badge>{order.status === 'Refunded' && order.refundedTotal != null && <small className="order-refund-note">{t.seller.toBuyer(money(order.refundedTotal, order.currency))}</small>}{order.status === 'Refund requested' && !isAdmin && <small className="order-refund-note">{t.seller.waitingForApproval}</small>}{order.status === 'Refund rejected' && <small className="order-refund-note">{t.seller.bankRejected(money(order.refundedTotal ?? 0, order.currency))} {isAdmin ? t.seller.bankRejectedAdmin : t.seller.bankRejectedSeller}</small>}</td><td role="cell"><div className="seller-product-actions">{refundActions(order)}</div></td></tr>)}
                 {dashboard.orders.length === 0 && <tr role="row"><td role="cell" colSpan={5} className="no-orders">{t.seller.noOrders}</td></tr>}
               </tbody>
             </table></div>

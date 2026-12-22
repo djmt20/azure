@@ -1,4 +1,5 @@
 import { app } from '@azure/functions';
+import { CURRENCIES, CURRENCY_COUNTRY, type Currency } from '../../../shared/currency.js';
 import { emptyQuerySchema, sellerOnboardingSchema } from '../../../shared/schemas/validation.js';
 import type { Seller } from '../../../shared/types/entities.js';
 import { ForbiddenError, ValidationError } from '../errors/errorTypes.js';
@@ -91,7 +92,8 @@ app.http('createSellerPaymentOnboarding', {
         },
       }, { idempotencyKey: `seller-account-${seller.id}-merchant-${country}` }));
       accountId = account.id;
-      await database.update<Seller>('sellers', seller.id, { stripeAccountId: accountId });
+      // Prices start in the Stripe account's own currency. The seller can change it on the dashboard.
+      await database.update<Seller>('sellers', seller.id, { stripeAccountId: accountId, currency: accountCurrency(account, country) });
     }
 
     const appUrl = getPublicAppUrl();
@@ -109,3 +111,10 @@ app.http('createSellerPaymentOnboarding', {
     return { status: 200, jsonBody: { url: link.url, accountId } };
   }),
 });
+
+/** The account's default currency when the marketplace supports it, otherwise the currency of its country. */
+function accountCurrency(account: { defaults?: { currency?: string | null } | null }, country: string): Currency {
+  const currency = account.defaults?.currency?.toLowerCase();
+  if ((CURRENCIES as readonly string[]).includes(currency ?? '')) return currency as Currency;
+  return CURRENCIES.find((code) => CURRENCY_COUNTRY[code] === country.toUpperCase()) ?? 'usd';
+}

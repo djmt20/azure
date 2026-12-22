@@ -1,3 +1,5 @@
+import type { Currency } from '../currency.js';
+
 export type UserRole = 'shopper' | 'seller' | 'admin';
 export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
 
@@ -36,6 +38,8 @@ export interface Seller {
   bio: string;
   storefrontSlug: string;
   stripeAccountId?: string;
+  /** What the seller's prices are in, and what buyers are charged in. */
+  currency: Currency;
   createdAt: string;
   updatedAt: string;
 }
@@ -109,6 +113,8 @@ export interface Order {
   paymentStatus: 'pending' | 'paid' | 'failed' | 'refunding' | 'refunded' | 'refund_failed';
   shippingAddress: ShippingAddress;
   total: number;
+  /** The currency of its total and refund, which the buyer was charged in. */
+  currency: Currency;
   checkoutSessionId?: string;
   stripePaymentIntentId?: string;
   stripeTransferId?: string;

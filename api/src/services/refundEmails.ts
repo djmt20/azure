@@ -11,6 +11,7 @@ async function summarize(database: IDatabaseService, order: Order): Promise<Orde
     id: order.id,
     items: items.map((item) => `${lineName(item.productName, item.variantLabel)} × ${item.quantity}`).join(', '),
     total: order.total,
+    currency: order.currency,
     link: `${getPublicAppUrl()}/seller/dashboard?view=orders`,
   };
 }

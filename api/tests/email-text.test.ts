@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { emailWording, frenchPayoutReasons } from '../src/services/emailText.js';
 
-const order = { id: '4743f592-0a7f-45ab-af65-c8ad43a7aaa0', items: 'Bowl × 2', total: 1240, link: 'https://shop.test/orders' };
-const stuck = { orderId: order.id, placed: '2026-12-20', seller: 'Maker', owed: 24, reason: 'Seller has no Stripe account' };
+const order = { id: '4743f592-0a7f-45ab-af65-c8ad43a7aaa0', items: 'Bowl × 2', total: 1240, currency: 'usd' as const, link: 'https://shop.test/orders' };
+const stuck = { orderId: order.id, placed: '2026-12-20', seller: 'Maker', owed: 24, currency: 'usd' as const, reason: 'Seller has no Stripe account' };
 const emails = (language: 'en' | 'fr') => {
   const wording = emailWording[language];
   return [
@@ -32,6 +32,16 @@ describe('emails', () => {
     expect(emails('en')[1].text).toContain('US$51.98');
     expect(plain(emails('fr')[1].text)).toContain('51,98 $ US');
     expect(plain(emails('fr')[0].text)).toContain('1 240,00 $ US');
+  });
+
+  it('writes an order in Canadian dollars in them, refund and payout included', () => {
+    const cad = { ...order, currency: 'cad' as const };
+    const en = emailWording.en.refundApproved(cad, { amount: 51.98, payoutTakenBack: false, cancelled: false }).text;
+    expect(en).toContain('CA$51.98');
+    expect(en).toContain('Price: CA$1240.00');
+    expect(en).not.toContain('US$');
+    expect(plain(emailWording.fr.refundApproved(cad, { amount: 51.98, payoutTakenBack: false, cancelled: false }).text)).toContain('51,98 $ CA');
+    expect(emailWording.en.stuckPayouts([{ ...stuck, currency: 'cad' }], order.link).text).toContain('Owed: CA$24.00');
   });
 
   it('are different in every line that is not data', () => {

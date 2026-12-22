@@ -2,8 +2,9 @@ import { app } from '@azure/functions';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type Stripe from 'stripe';
 import { checkoutSchema, emptyQuerySchema } from '../../../shared/schemas/validation.js';
+import type { Currency } from '../../../shared/currency.js';
 import type { CartItem, Product, Seller, ShippingAddress } from '../../../shared/types/entities.js';
-import { NotFoundError, PaymentRequiredError } from '../errors/errorTypes.js';
+import { NotFoundError, PaymentRequiredError, ValidationError } from '../errors/errorTypes.js';
 import { requireUser } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { validateBody, validateQuery } from '../middleware/validateRequest.js';
@@ -19,6 +20,7 @@ interface CheckoutSessionRecord {
   stripeSessionId?: string;
   status: 'pending' | 'paid' | 'fulfilled' | 'failed' | 'expired';
   shippingAddress: ShippingAddress;
+  currency: Currency;
   createdAt: string;
   updatedAt: string;
 }
@@ -59,17 +61,25 @@ app.http('createCheckoutSession', {
     const cartItems = await database.findAll<CartItem>('cartItems', { filter: { cartId: cart.id } });
     if (cartItems.length === 0) throw new NotFoundError('Cart items', cart.id);
 
-    const lines: Array<{ item: CartItem; product: Product; seller: Seller; line: ResolvedLine }> = [];
+    const cartLines: Array<{ item: CartItem; product: Product; seller: Seller; line: ResolvedLine }> = [];
     for (const item of cartItems) {
       const product = await database.findById<Product>('products', item.productId);
       if (!product || !product.isActive) throw new NotFoundError('Product', item.productId);
       const line = await resolveLine(database, product, item.variantId);
+      const seller = await database.findById<Seller>('sellers', product.sellerId);
+      if (!seller) throw new NotFoundError('Seller', product.sellerId);
+      cartLines.push({ item, product, seller, line });
+    }
+    // One Stripe payment charges one currency, so a cart with both is paid in two checkouts, one for each.
+    const currencies = [...new Set(cartLines.map(({ seller }) => seller.currency))];
+    const currency = input.currency ?? (currencies.length === 1 ? currencies[0] : undefined);
+    if (!currency) throw new ValidationError('Your cart has items in more than one currency. Choose which to pay for first.');
+    if (!currencies.includes(currency)) throw new ValidationError('Your cart has nothing priced in that currency');
+    const lines = cartLines.filter(({ seller }) => seller.currency === currency);
+    for (const { item, product, line } of lines) {
       if (item.quantity > line.inventory) {
         throw new PaymentRequiredError(`${lineName(product.name, line.label)} has only ${line.inventory} units available`);
       }
-      const seller = await database.findById<Seller>('sellers', product.sellerId);
-      if (!seller) throw new NotFoundError('Seller', product.sellerId);
-      lines.push({ item, product, seller, line });
     }
 
     const stripeClient = getStripeClient();
@@ -108,6 +118,7 @@ app.http('createCheckoutSession', {
         cartId: cart.id,
         status: 'pending',
         shippingAddress: input.shippingAddress,
+        currency,
         createdAt: now,
         updatedAt: now,
       });
@@ -132,7 +143,7 @@ app.http('createCheckoutSession', {
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = lines.map(({ item, product, line }) => ({
       quantity: item.quantity,
       price_data: {
-        currency: 'usd',
+        currency,
         product_data: {
           name: lineName(product.name, line.label).slice(0, 250),
           // Stripe rejects an empty description, so leave it out when the seller has not written one.
@@ -149,7 +160,7 @@ app.http('createCheckoutSession', {
       lineItems.push({
         quantity: 1,
         price_data: {
-          currency: 'usd',
+          currency,
           product_data: {
             name: sellers.length > 1 ? `Shipping from ${seller.displayName}` : 'Shipping',
             description: 'Standard shipping',
@@ -188,7 +199,8 @@ app.http('createCheckoutSession', {
       phone_number_collection: { enabled: false },
       automatic_tax: { enabled: true, liability: { type: 'self' } },
       submit_type: 'auto',
-      success_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+      // Names the currency paid, which the page leaves out even if Stripe has not told us yet.
+      success_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}&paid=${currency}`,
       cancel_url: `${appUrl}/checkout?checkout=cancelled`,
       integration_identifier: integrationIdentifier(),
     }));

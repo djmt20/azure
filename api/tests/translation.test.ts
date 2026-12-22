@@ -28,7 +28,7 @@ const addProduct = (values: Record<string, unknown>) => database.create<any>('pr
 
 beforeEach(async () => {
   database = new InMemoryDatabaseService();
-  await database.create('sellers', { id: sellerId, userId: 'user', displayName: 'Maker', stripeAccountId: 'acct' });
+  await database.create('sellers', { id: sellerId, userId: 'user', displayName: 'Maker', stripeAccountId: 'acct', currency: 'usd' });
   mocks.services.current = { database, auth: { authenticate: () => ({ id: 'user', email: 'a@example.test', role: 'seller' }) } };
   vi.stubEnv('TRANSLATION_ENDPOINT', 'https://ai.example/');
   vi.stubEnv('TRANSLATION_DEPLOYMENT', 'product-translation');

@@ -71,6 +71,7 @@ export async function checkStuckPayouts(database: IDatabaseService, stripe: Stri
       placed: new Date(order.createdAt).toISOString().slice(0, 10),
       seller: (await database.findById<Seller>('sellers', order.sellerId))?.displayName ?? order.sellerId,
       owed: owedCents === undefined ? undefined : owedCents / 100,
+      currency: order.currency,
       reason,
     })));
     const link = `${getPublicAppUrl()}/seller/dashboard?view=orders`;

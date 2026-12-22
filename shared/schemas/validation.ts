@@ -1,5 +1,6 @@
 import { combinationKey, combinations, MAX_COMBINATIONS, MAX_OPTIONS, MAX_VALUES } from '../variants.js';
 import { z } from 'zod';
+import { CURRENCIES } from '../currency.js';
 
 const slugSchema = z.string().trim().min(2).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const emailSchema = z.string().trim().email().max(254).transform((value) => value.toLowerCase());
@@ -102,7 +103,11 @@ export const shippingAddressSchema = z.object({
 export const checkoutSchema = z.object({
   cartId: z.string().uuid(),
   shippingAddress: shippingAddressSchema,
+  /** One Stripe payment covers one currency: the cart's items in it. Needed when the cart has more than one. */
+  currency: z.enum(CURRENCIES).optional(),
 }).strict();
+
+export const sellerCurrencySchema = z.object({ currency: z.enum(CURRENCIES) }).strict();
 
 export const updateOrderSchema = z.object({
   status: z.enum(['processing', 'shipped', 'delivered']),
@@ -122,5 +127,6 @@ export type ProductSearchInput = z.infer<typeof productSearchSchema>;
 export type AddCartItemInput = z.infer<typeof addCartItemSchema>;
 export type UpdateCartItemInput = z.infer<typeof updateCartItemSchema>;
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
+export type SellerCurrencyInput = z.infer<typeof sellerCurrencySchema>;
 export type SellerOnboardingInput = z.infer<typeof sellerOnboardingSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderSchema>;

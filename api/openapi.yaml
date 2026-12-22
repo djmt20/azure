@@ -129,6 +129,7 @@ paths:
     post:
       security: [{ bearerAuth: [] }]
       summary: Create seller-specific orders from the shopper's cart
+      description: One payment covers one currency. A cart with items in US and Canadian dollars needs currency (usd or cad); the other currency's items stay in the cart.
       responses:
         '201': { description: Order or orders created }
         '402': { description: Payment processor unavailable or payment rejected }
@@ -138,6 +139,14 @@ paths:
       summary: List the authenticated shopper's orders
       responses:
         '200': { description: Shopper order list }
+  /seller/currency:
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Set the currency the seller's prices are in, usd or cad; prices keep their numbers
+      responses:
+        '200': { description: Seller with the new currency }
+        '403': { description: Seller profile required }
+        '422': { description: Not a supported currency }
   /seller/orders:
     get:
       security: [{ bearerAuth: [] }]

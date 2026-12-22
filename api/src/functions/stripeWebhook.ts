@@ -1,3 +1,4 @@
+import type { Currency } from '../../../shared/currency.js';
 import { app } from '@azure/functions';
 import { randomUUID } from 'node:crypto';
 import type Stripe from 'stripe';
@@ -18,6 +19,7 @@ interface CheckoutSessionRecord {
   stripeSessionId?: string;
   status: 'pending' | 'paid' | 'fulfilled' | 'failed' | 'expired';
   shippingAddress: ShippingAddress;
+  currency: Currency;
   createdAt: string;
   updatedAt: string;
 }
@@ -138,6 +140,8 @@ app.http('stripeWebhook', {
           paymentStatus: 'paid',
           shippingAddress: checkoutSession.shippingAddress,
           total: sellerItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+          // What Stripe charged in. Payments from before sellers chose a currency were all in US dollars.
+          currency: stripeSession.currency === 'cad' ? 'cad' : 'usd',
           createdAt: now,
           updatedAt: now,
         });
