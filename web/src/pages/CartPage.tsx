@@ -65,7 +65,7 @@ export function CartPage() {
             <section className="cart-items" aria-label={t.cart.items}>
               {cart.items.map(({ product, quantity, variantId, variantLabel }) => (
                 <article className="cart-item" key={lineKey(product.id, variantId)}>
-                  <img src={product.image} alt={product.imageAlt} />
+                  <Link className="cart-item-image" to={`/products/${product.slug}`} aria-label={t.discover.view(product.name)}><img src={product.image} alt="" /></Link>
                   <div className="cart-item-copy">
                     <span className="eyebrow">{product.seller}</span>
                     <h2><Link to={`/products/${product.slug}`}>{product.name}</Link></h2>
