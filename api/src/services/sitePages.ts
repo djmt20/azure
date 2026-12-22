@@ -72,7 +72,7 @@ export function describeListing(product: Product, seller: Seller | null | undefi
     product,
     seller: named ? name : undefined,
     currency: seller?.currency ?? 'usd',
-    findable: named && !product.name.includes('@') && (product.description ?? '').trim().length >= MIN_DESCRIPTION,
+    findable: named && !product.name.includes('@') && `${product.shortDescription ?? ''} ${product.description ?? ''}`.trim().length >= MIN_DESCRIPTION,
   };
 }
 
@@ -96,6 +96,7 @@ export function productPage(template: string, site: string, language: Language, 
   const { product, seller, findable, currency } = listing;
   const text = words[language];
   const description = (language === 'fr' && product.descriptionFr) || (product.description ?? '');
+  const summary = (language === 'fr' && product.shortDescriptionFr) || (product.shortDescription ?? '');
   const image = /^https?:\/\//.test(product.imageUrl ?? '') ? product.imageUrl : undefined;
   const available = product.inventory > 0;
   const prices = variants.map(({ price }) => Number(price));
@@ -107,7 +108,7 @@ export function productPage(template: string, site: string, language: Language, 
   const head = renderHead({
     language,
     title: `${product.name} — Hearth & Hand`,
-    description: shorten([description, seller && `${text.madeBy(seller)}.`].filter(Boolean).join(' ') || text.allText, 160),
+    description: shorten([summary || description, seller && `${text.madeBy(seller)}.`].filter(Boolean).join(' ') || text.allText, 160),
     addresses: findable ? pages : undefined,
     image,
     type: 'product',
@@ -115,7 +116,7 @@ export function productPage(template: string, site: string, language: Language, 
       '@context': 'https://schema.org',
       '@type': 'Product',
       name: product.name,
-      description,
+      description: description || summary,
       category: product.category,
       sku: product.slug,
       ...(image && { image: [image] }),
@@ -142,7 +143,7 @@ export function productPage(template: string, site: string, language: Language, 
     `<h1>${escapeHtml(product.name)}</h1>`,
     ...(image ? [`<img src="${escapeHtml(image)}" alt="${escapeHtml(product.name)}" width="320" />`] : []),
     ...(seller ? [`<p>${escapeHtml(text.madeBy(seller))}</p>`] : []),
-    `<p>${escapeHtml(description)}</p>`,
+    ...[summary, description].filter(Boolean).map((words) => `<p>${escapeHtml(words)}</p>`),
     `<p>${text.price} ${priceText}. ${available ? text.inStock : text.outOfStock}. ${text.category} ${escapeHtml(product.category)}.</p>`,
     ...choices.map(({ name, values }) => `<p>${escapeHtml(name)}: ${values.map(escapeHtml).join(', ')}</p>`),
     `<p>${shippingLine(language, currency)}</p>`,
@@ -184,7 +185,7 @@ const plain = (text: string) => text.replace(/\s+/g, ' ').replace(/[[\]()<>]/g, 
 
 export function llmsText(site: string, items: ListedProduct[]): string {
   const products = items.map(({ product, seller, currency }) =>
-    `- [${plain(product.name)}](${site}${productPath(product)}): ${words.en.money(product.price, currency)}, ${product.inventory > 0 ? 'in stock' : 'out of stock'}. ${seller ? `Made by ${plain(seller)}. ` : ''}${plain(shorten(product.description, 300))}`);
+    `- [${plain(product.name)}](${site}${productPath(product)}): ${words.en.money(product.price, currency)}, ${product.inventory > 0 ? 'in stock' : 'out of stock'}. ${seller ? `Made by ${plain(seller)}. ` : ''}${plain(shorten(product.shortDescription || product.description, 300))}`);
   return [
     '# Hearth & Hand',
     '',

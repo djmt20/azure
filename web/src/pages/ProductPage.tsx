@@ -36,12 +36,14 @@ export function ProductPage({ onAdd }: ProductPageProps) {
   }, [slug, requestedVariant, carriedQuantity]);
   useEffect(() => {
     if (!product) return undefined;
-    describePage({ name: product.name, description: (language === 'fr' && product.descriptionFr) || product.description });
+    const french = language === 'fr';
+    describePage({ name: product.name, description: (french && product.shortDescriptionFr) || product.shortDescription || (french && product.descriptionFr) || product.description });
     return () => describePage();
   }, [product, language]);
 
   if (!product) return <main className="page-shell">{error ? <p role="alert">{error}</p> : <PageLoading label={t.product.loading} />}</main>;
   const description = (language === 'fr' && product.descriptionFr) || product.description;
+  const summary = (language === 'fr' && product.shortDescriptionFr) || product.shortDescription;
   const variant = product.variants.length ? findVariant(product, choice) : undefined;
   const inStock = (variant ?? product).inventory > 0;
   const [low, high] = priceRange(product);
@@ -63,7 +65,7 @@ export function ProductPage({ onAdd }: ProductPageProps) {
           <h1>{product.name}</h1>
           <Text className="muted">{product.category}</Text>
           <p className="detail-price" aria-live="polite">{price}</p>
-          <p className="detail-summary">{description}</p>
+          {summary && <p className="detail-summary">{summary}</p>}
           <div className="seller-note">
             <span className="maker-avatar">{product.seller.slice(0, 2).toUpperCase()}</span>
             <div><strong>{t.product.madeBy(product.seller)}</strong></div>
@@ -94,7 +96,7 @@ export function ProductPage({ onAdd }: ProductPageProps) {
         <TabList selectedValue={activeTab} onTabSelect={(_, data) => setActiveTab(String(data.value))}>
           <Tab value="details">{t.product.tabDetails}</Tab><Tab value="shipping">{t.product.tabShipping}</Tab><Tab value="reviews">{t.product.tabReviews}</Tab>
         </TabList>
-        {activeTab === 'details' && <p>{description || t.product.noDescription}</p>}
+        {activeTab === 'details' && <p className="detail-description">{description || t.product.noDescription}</p>}
         {activeTab === 'shipping' && <p>{t.product.shippingInfo}</p>}
         {activeTab === 'reviews' && <p>{t.product.noReviews}</p>}
       </section>

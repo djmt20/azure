@@ -50,7 +50,12 @@ export interface Product {
   stripeProductId?: string;
   slug: string;
   name: string;
+  /** The long description, shown in the product page's Details tab. */
   description: string;
+  /** Shown below the price on the product page. Empty when the seller has not written one. */
+  shortDescription?: string;
+  /** Translated by the API, like descriptionFr. */
+  shortDescriptionFr?: string | null;
   /** Such as Size and Colour. Empty when the product has no variants. */
   optionNames?: string[];
   /** Translated by the API. Empty until then, or when there is no description. */

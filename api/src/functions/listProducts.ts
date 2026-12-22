@@ -24,7 +24,7 @@ app.http('listProducts', {
     const filtered = products.filter((product) =>
       (!query.category || product.category.toLowerCase() === query.category.toLowerCase()) &&
       (!query.sellerId || product.sellerId === query.sellerId) &&
-      (!query.q || `${product.name} ${product.description} ${product.category}`.toLowerCase().includes(query.q.toLowerCase())),
+      (!query.q || `${product.name} ${product.shortDescription ?? ''} ${product.description} ${product.category}`.toLowerCase().includes(query.q.toLowerCase())),
     );
     const categories = [...new Set(filtered.map((product) => product.category))].sort();
     const details = sellerDetails(database);

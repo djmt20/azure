@@ -55,6 +55,7 @@ const hasRepeats = (texts: string[]) => new Set(texts.map(lower)).size !== texts
 export const sellerProductSchema = z.object({
   name: z.string().trim().min(1).max(200),
   slug: slugSchema,
+  shortDescription: z.string().trim().max(300).default(''),
   description: z.string().trim().max(5000).default(''),
   category: z.string().trim().min(1).max(100),
   price: z.coerce.number().finite().min(0).max(1000000),

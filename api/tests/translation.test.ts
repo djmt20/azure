@@ -55,6 +55,22 @@ describe('French descriptions', () => {
     expect(updated.jsonBody.product.descriptionFr).toBe('[fr] Oak bowl');
   });
 
+  it('translates the short description, and again only when it changes', async () => {
+    const { product } = (await send('createSellerProduct', { ...input, shortDescription: 'Holds soup' })).jsonBody;
+    expect(product).toMatchObject({ shortDescription: 'Holds soup', shortDescriptionFr: '[fr] Holds soup', descriptionFr: '[fr] Clay bowl' });
+    await send('updateSellerProduct', { ...input, shortDescription: 'Holds soup', price: 15 }, { id: product.id });
+    expect(translator).toHaveBeenCalledTimes(2);
+    const updated = (await send('updateSellerProduct', { ...input, shortDescription: 'Holds salad' }, { id: product.id })).jsonBody.product;
+    expect(updated).toMatchObject({ shortDescriptionFr: '[fr] Holds salad', descriptionFr: '[fr] Clay bowl' });
+    expect(translator).toHaveBeenCalledTimes(3);
+    const cleared = (await send('updateSellerProduct', input, { id: product.id })).jsonBody.product;
+    expect(cleared).toMatchObject({ shortDescription: '', shortDescriptionFr: null });
+  });
+
+  it('refuses a short description over 300 characters', async () => {
+    expect((await send('createSellerProduct', { ...input, shortDescription: 'x'.repeat(301) })).status).toBe(422);
+  });
+
   it('saves the product without French, never with outdated French, when translation fails', async () => {
     const { product } = (await send('createSellerProduct', input)).jsonBody;
     translator.mockResolvedValue(new Response('', { status: 429 }));
@@ -86,6 +102,15 @@ describe('French descriptions', () => {
     await addProduct({ slug: 'removed', isActive: false });
     expect(await translateMissingDescriptions(database)).toBe(1);
     expect(await database.findById('products', old.id)).toMatchObject({ descriptionFr: '[fr] Clay bowl' });
+  });
+
+  it('fills in short descriptions that have no French', async () => {
+    const both = await addProduct({ slug: 'both', shortDescription: 'Holds soup' });
+    const shortOnly = await addProduct({ slug: 'short', description: '', shortDescription: 'Holds tea', descriptionFr: null });
+    await addProduct({ slug: 'done', descriptionFr: 'Déjà', shortDescription: 'Holds rice', shortDescriptionFr: 'Déjà' });
+    expect(await translateMissingDescriptions(database)).toBe(3);
+    expect(await database.findById('products', both.id)).toMatchObject({ descriptionFr: '[fr] Clay bowl', shortDescriptionFr: '[fr] Holds soup' });
+    expect(await database.findById('products', shortOnly.id)).toMatchObject({ shortDescriptionFr: '[fr] Holds tea' });
   });
 
   it('leaves out a description that changed while it was being translated', async () => {

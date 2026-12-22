@@ -89,7 +89,7 @@ npm run dev --workspace web
 
 The website's text is in `web/src/i18n/en.ts` and `fr.ts`; the build fails if French is missing a phrase. API error messages stay in English and get their French in `web/src/i18n/apiErrors.ts`; when you change one in the API, change it there too (a test checks). The site starts in the browser's language and remembers the reader's choice.
 
-Product names and categories are shown as the seller wrote them. Descriptions are also translated into Canadian French by an Azure AI model (`api/src/services/translation.ts`) when a seller saves a product. An hourly job translates any that are missing. Until a translation exists, French pages show the original. Set `TRANSLATION_ENDPOINT` to the Azure AI resource's address (`https://<name>.openai.azure.com`) and `TRANSLATION_DEPLOYMENT` to the model's deployment name to turn this on. The API signs in with its own identity, which needs the Cognitive Services OpenAI User role. The current model, GPT-4.1 mini, retires on April 14, 2027; to change models, deploy a new one, update the setting, and read a few translations. Reasoning models may also need the `temperature` setting removed from the code.
+Product names and categories are shown as the seller wrote them. Each product has a short description, shown below the price, and a long one, shown in the product page's Details tab. Both are optional, and both are also translated into Canadian French by an Azure AI model (`api/src/services/translation.ts`) when a seller saves a product. An hourly job translates any that are missing. Until a translation exists, French pages show the original. Set `TRANSLATION_ENDPOINT` to the Azure AI resource's address (`https://<name>.openai.azure.com`) and `TRANSLATION_DEPLOYMENT` to the model's deployment name to turn this on. The API signs in with its own identity, which needs the Cognitive Services OpenAI User role. The current model, GPT-4.1 mini, retires on April 14, 2027; to change models, deploy a new one, update the setting, and read a few translations. Reasoning models may also need the `temperature` setting removed from the code.
 
 Emails go out in the language each person last used on the website, which it saves to their account when they sign in or switch. Their text is in `api/src/services/emailText.ts`.
 
@@ -113,7 +113,7 @@ Many crawlers do not run JavaScript, so the pages worth finding arrive with thei
 - `/products`, `/products/{slug}`, their `/fr` versions, `/sitemap.xml`, and `/llms.txt` come from the API (`api/src/functions/sitePages.ts`), which fills in the website's empty page, `app.html`. `web/public/staticwebapp.config.json` and `web/nginx.conf` send those addresses there. Set `SITE_TEMPLATE_URL` if the API cannot reach the website at `PUBLIC_APP_URL`.
 - Everything else, such as the cart, is served `app.html`, which asks not to be indexed.
 
-A product is offered to search engines once its description has at least 50 characters and neither its name nor its store name contains an email address. Others still work, but are marked `noindex` and left out of the sitemap, product list, and `llms.txt`.
+A product is offered to search engines once its descriptions have at least 50 characters between them and neither its name nor its store name contains an email address. Others still work, but are marked `noindex` and left out of the sitemap, product list, and `llms.txt`.
 
 Release the API before the website, because the website sends pages to it.
 

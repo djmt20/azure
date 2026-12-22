@@ -16,6 +16,6 @@ const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g
 
 /** Whether every word of the search appears somewhere in what shoppers can read about the product. */
 export function matchesSearch(product: Product, search: string): boolean {
-  const text = plain([product.name, product.category, product.seller, product.description, product.descriptionFr ?? ''].join(' '));
+  const text = plain([product.name, product.category, product.seller, product.shortDescription, product.shortDescriptionFr ?? '', product.description, product.descriptionFr ?? ''].join(' '));
   return plain(search).split(/\s+/).every((word) => text.includes(word));
 }

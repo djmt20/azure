@@ -22,6 +22,7 @@ import { optionsFrom, VariantEditor, variantInput, variantRowsFor, type OptionRo
 const emptyProduct: SellerProductInput = {
   name: '',
   slug: '',
+  shortDescription: '',
   description: '',
   category: '',
   price: 0,
@@ -160,6 +161,7 @@ export function SellerDashboardPage() {
     setForm({
       name: product.name,
       slug: product.slug,
+      shortDescription: product.shortDescription,
       description: product.description,
       category: product.category,
       price: product.price,
@@ -392,7 +394,8 @@ export function SellerDashboardPage() {
                   {!hasVariants && <label>{t.seller.priceField(t.currencySymbol[currency])}<input required type="number" min="0" max="1000000" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: Number(event.target.value) })} /></label>}
                   {!hasVariants && <label>{t.seller.inventory}<input required type="number" min="0" max="1000000" step="1" value={form.inventory} onChange={(event) => setForm({ ...form, inventory: Number(event.target.value) })} /></label>}
                   <label className="seller-form-wide">{t.seller.imageUrl}<input type="url" maxLength={2048} placeholder="https://…" value={form.imageUrl} onChange={(event) => setForm({ ...form, imageUrl: event.target.value })} /></label>
-                  <label className="seller-form-wide">{t.seller.description}<textarea maxLength={5000} rows={4} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+                  <label className="seller-form-wide">{t.seller.shortDescription}<textarea maxLength={300} rows={2} value={form.shortDescription} aria-describedby="product-short-help" onChange={(event) => setForm({ ...form, shortDescription: event.target.value })} /><small id="product-short-help" className="seller-field-help">{t.seller.shortDescriptionHelp}</small></label>
+                  <label className="seller-form-wide">{t.seller.description}<textarea maxLength={5000} rows={6} value={form.description} aria-describedby="product-description-help" onChange={(event) => setForm({ ...form, description: event.target.value })} /><small id="product-description-help" className="seller-field-help">{t.seller.descriptionHelp}</small></label>
                   <VariantEditor rows={optionRows} cells={variantCells} price={form.price} currency={currency} onRows={setOptionRows} onCells={setVariantCells} />
                 </div>
                 <div className="editor-actions"><Button appearance="secondary" type="button" onClick={closeEditor}>{t.cancel}</Button><Button appearance="primary" type="submit" disabled={saving}>{saving ? t.seller.saving : editingId ? t.seller.save : t.seller.addProduct}</Button></div>

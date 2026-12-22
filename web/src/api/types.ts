@@ -22,6 +22,10 @@ export interface Product {
   image: string;
   imageAlt: string;
   category: string;
+  /** Shown below the price. Empty when the seller has not written one. */
+  shortDescription: string;
+  shortDescriptionFr?: string;
+  /** The long description, shown in the Details tab. */
   description: string;
   descriptionFr?: string;
   /** With variants, the lowest price and the total stock. */
@@ -33,6 +37,7 @@ export interface Product {
 export interface SellerProductInput {
   name: string;
   slug: string;
+  shortDescription: string;
   description: string;
   category: string;
   price: number;
