@@ -343,6 +343,63 @@ describe('Stripe Connect integration', () => {
       expect(await database.count('cartItems')).toBe(0);
     });
 
+    describe('confirming the order to the buyer', () => {
+      const sent = () => mocks.sendEmail.mock.calls.map(([message]) => message);
+      // Bowl $20 from Maker, two Cups at $10 from Other, $6 shipping from each, and tax on top.
+      const deliverPaid = () => {
+        const { metadata } = mocks.checkoutCreate.mock.calls[0][0];
+        mocks.constructEvent.mockReturnValue({ id: 'evt_1', type: 'checkout.session.completed', data: { object: {
+          id: 'cs_test', payment_status: 'paid', payment_intent: 'pi_test', currency: 'usd', metadata,
+          amount_subtotal: 5200, amount_total: 5720, total_details: { amount_tax: 520, amount_shipping: 0, amount_discount: 0 },
+        } } });
+        return invoke('stripeWebhook', {}, { 'stripe-signature': 'signed' });
+      };
+
+      beforeEach(async () => {
+        await database.create('users', { id: userId, email: 'buyer@example.test', displayName: 'Buyer' });
+        mocks.sendEmail.mockReset().mockResolvedValue(true);
+      });
+
+      it('emails the buyer what they bought from each maker, what they paid and where it is going, once', async () => {
+        await invoke('createCheckoutSession', body);
+        expect((await deliverPaid()).jsonBody.fulfilled).toBe(true);
+        expect((await deliverPaid()).jsonBody.duplicate).toBe(true);
+        expect(sent()).toHaveLength(1);
+        const [email] = sent();
+        expect(email).toMatchObject({ to: ['buyer@example.test'], subject: 'Your Hearth & Hand order is confirmed' });
+        const orders = await database.findAll<any>('orders');
+        const reference = (seller: string) => orders.find((order) => order.sellerId === seller).id.slice(0, 8);
+        expect(email.text).toContain(`From Maker (order ${reference(sellerId)})\n  Bowl × 1: US$20.00`);
+        expect(email.text).toContain(`From Other (order ${reference(otherSellerId)})\n  Cup × 2: US$20.00`);
+        expect(email.text).toContain('Items: US$40.00\nShipping: US$12.00\nTax: US$5.20\nTotal paid: US$57.20');
+        expect(email.text).toContain('Shipping to:\nBuyer\n1 Main\nTown, CA 90001\nUnited States');
+        expect(email.text).toContain('See your orders:\nhttps://marketplace.example/orders');
+      });
+
+      it('writes to a buyer who reads the site in French in French', async () => {
+        await database.update('users', userId, { language: 'fr' });
+        await invoke('createCheckoutSession', body);
+        await deliverPaid();
+        expect(sent()[0].subject).toBe('Votre commande Hearth & Hand est confirmée');
+        expect(sent()[0].text.replace(/[\u00a0\u202f]/g, ' ')).toContain('Total payé : 57,20 $ US');
+      });
+
+      it('does not email before the payment has gone through', async () => {
+        await invoke('createCheckoutSession', body);
+        await deliver('checkout.session.completed', 'unpaid');
+        await deliver('checkout.session.async_payment_failed', 'unpaid');
+        expect(mocks.sendEmail).not.toHaveBeenCalled();
+      });
+
+      it('keeps the orders and pays the sellers when the email cannot be sent', async () => {
+        mocks.sendEmail.mockRejectedValue(new Error('email is down'));
+        await invoke('createCheckoutSession', body);
+        expect((await deliverPaid()).jsonBody.fulfilled).toBe(true);
+        expect(await database.count('orders')).toBe(2);
+        expect(mocks.transferCreate).toHaveBeenCalledTimes(2);
+      });
+    });
+
     it('waits for delayed payments, and does not pay twice when an event is repeated', async () => {
       await invoke('createCheckoutSession', body);
       expect((await deliver('checkout.session.completed', 'unpaid')).jsonBody.fulfilled).toBe(false);

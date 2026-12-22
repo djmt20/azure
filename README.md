@@ -153,7 +153,7 @@ For local development set `VITE_API_PROXY_TARGET=http://localhost:7071` when sta
 
 ## Emails
 
-Every admin is emailed when a seller asks for a refund, and the seller is emailed when it is approved or declined. Admins are also emailed about sellers who could not be paid. Anyone with an account can ask for a link to reset their password, from **Forgot your password?** on the sign-in page; buyers get no other emails. If an email fails, the problem is logged and the refund is unaffected, so the dashboard is always the full list.
+Every admin is emailed when a seller asks for a refund, and the seller is emailed when it is approved or declined. Admins are also emailed about sellers who could not be paid. Buyers are emailed an order confirmation once Stripe tells the API that their payment went through, in the language they use on the site: what they bought from each maker, the items, shipping, tax and total Stripe charged, and the delivery address (`api/src/services/orderEmails.ts`). It is sent once per checkout, even if Stripe repeats the event. Anyone with an account can also ask for a link to reset their password, from **Forgot your password?** on the sign-in page. If an email fails, the problem is logged and the refund is unaffected, so the dashboard is always the full list.
 
 Emails go through Azure Communication Services, using the API's managed identity. `infra/modules/email.bicep` creates the service and an Azure-provided sender address, which has low sending limits. Set its outputs on the function app as `EMAIL_ENDPOINT` and `EMAIL_FROM`. Without both settings, as in local development, no email is sent.
 

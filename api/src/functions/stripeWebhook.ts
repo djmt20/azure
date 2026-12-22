@@ -8,6 +8,7 @@ import { httpHandler } from '../middleware/httpHandler.js';
 import { getServices } from '../services/registry.js';
 import { getConnectWebhookSecret, getPublicAppUrl, getStripeClient, getWebhookSecret } from '../services/payments.js';
 import { agreedPayouts, paySellers } from '../services/payouts.js';
+import { confirmOrders } from '../services/orderEmails.js';
 import { markRefundRejected } from '../services/refunds.js';
 import { getLogger } from '../logger.js';
 import { changeStock } from '../services/variants.js';
@@ -125,6 +126,8 @@ app.http('stripeWebhook', {
       groups.set(item.sellerId, group);
     }
 
+    const currency: Currency = stripeSession.currency === 'cad' ? 'cad' : 'usd';
+    const orders: Order[] = [];
     await database.transaction(async (trx) => {
       for (const [sellerId, sellerItems] of groups) {
         const now = new Date().toISOString();
@@ -141,10 +144,11 @@ app.http('stripeWebhook', {
           shippingAddress: checkoutSession.shippingAddress,
           total: sellerItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
           // What Stripe charged in. Payments from before sellers chose a currency were all in US dollars.
-          currency: stripeSession.currency === 'cad' ? 'cad' : 'usd',
+          currency,
           createdAt: now,
           updatedAt: now,
         });
+        orders.push(order);
         for (const item of sellerItems) {
           await trx.create<OrderItem>('orderItems', {
             id: randomUUID(),
@@ -167,6 +171,17 @@ app.http('stripeWebhook', {
       }
       await trx.update<CheckoutSessionRecord>('checkoutSessions', checkoutSession.id, { status: 'fulfilled' });
       await trx.create('stripeEvents', { id: event.id, type: event.type });
+    });
+    // Once, after the orders are saved: a later redelivery finds them fulfilled and returns above. And
+    // before paying the sellers, so that a payout problem does not stop the buyer hearing from us.
+    await confirmOrders(database, {
+      userId: checkoutSession.userId,
+      checkoutSessionId: checkoutSession.id,
+      orders,
+      lines: items,
+      currency,
+      address: checkoutSession.shippingAddress,
+      stripeSession,
     });
     // After the orders are saved, so that a payout problem never loses a paid order.
     await payOut();
