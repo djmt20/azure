@@ -7,7 +7,7 @@ import type { Product } from '../api/types';
 import { describePage, useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
 import { FREE_OVER, PER_SELLER } from '../shipping';
-import { findVariant, firstChoice, priceRange } from '../variants';
+import { findVariant, firstChoice, priceRange, quantityChoices, requestedQuantity } from '../variants';
 
 interface ProductPageProps {
   onAdd: (product: Product, quantity?: number, variantId?: string) => void;
@@ -17,7 +17,9 @@ export function ProductPage({ onAdd }: ProductPageProps) {
   const { language, t, money, wholeMoney, errorText } = useI18n();
   const { slug = 'hand-thrown-mug' } = useParams();
   // Links from the cart and checkout name the variant in the order, so the page starts on it.
-  const requestedVariant = useSearchParams()[0].get('variant');
+  const [search] = useSearchParams();
+  const requestedVariant = search.get('variant');
+  const carriedQuantity = requestedQuantity(search.get('quantity'));
   const [product, setProduct] = useState<Product>();
   const [quantity, setQuantity] = useState(1);
   const [choice, setChoice] = useState<string[]>([]);
@@ -28,9 +30,10 @@ export function ProductPage({ onAdd }: ProductPageProps) {
     void api.getProduct(slug).then((value) => {
       setProduct(value);
       setChoice(value ? firstChoice(value, requestedVariant) : []);
+      setQuantity(carriedQuantity);
       if (!value) setError(t.product.gone);
     }).catch((reason: unknown) => setError(errorText(reason, t.product.loadFailed)));
-  }, [slug, requestedVariant]);
+  }, [slug, requestedVariant, carriedQuantity]);
   useEffect(() => {
     if (!product) return undefined;
     describePage({ name: product.name, description: (language === 'fr' && product.descriptionFr) || product.description });
@@ -77,7 +80,7 @@ export function ProductPage({ onAdd }: ProductPageProps) {
             <div className="purchase-row">
               <label htmlFor="quantity">{t.product.quantity}</label>
               <select id="quantity" disabled={!inStock} value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>
-                {[1, 2, 3].map((value) => <option key={value} value={value}>{value}</option>)}
+                {quantityChoices(quantity).map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
             </div>
           </div>
