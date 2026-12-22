@@ -52,6 +52,62 @@ describe('emails', () => {
     });
   });
 
+  describe('order confirmation', () => {
+    const confirmation = {
+      orders: [
+        { id: order.id, seller: 'Maker', lines: [{ productName: 'Bowl', variantLabel: 'Size: M, Colour: Grey', unitPrice: 12.5, quantity: 2 }] },
+        { id: 'b1c2d3e4-0000-4000-8000-000000000000', seller: 'Other', lines: [{ productName: 'Cup', variantLabel: null, unitPrice: 1000, quantity: 1 }] },
+      ],
+      currency: 'cad' as const,
+      subtotal: 1025, shipping: 12, tax: 136.81, total: 1173.81,
+      address: { name: 'Buyer', line1: '1 Rue Principale', line2: 'App. 4', city: 'Montréal', region: 'QC', postalCode: 'H2X 1Y4', country: 'CA' },
+      link: order.link,
+    };
+
+    it('lists each maker\'s part, the amounts Stripe charged and the address', () => {
+      expect(emailWording.en.orderConfirmed(confirmation).text).toBe([
+        'Thank you for your order. Your payment went through, and each maker will send you their part.',
+        '',
+        'From Maker (order 4743f592)',
+        '  Bowl (Size: M, Colour: Grey) × 2: CA$25.00',
+        '',
+        'From Other (order b1c2d3e4)',
+        '  Cup × 1: CA$1000.00',
+        '',
+        'Items: CA$1025.00',
+        'Shipping: CA$12.00',
+        'Tax: CA$136.81',
+        'Total paid: CA$1173.81',
+        '',
+        'Shipping to:',
+        'Buyer',
+        '1 Rue Principale',
+        'App. 4',
+        'Montréal, QC H2X 1Y4',
+        'Canada',
+        '',
+        'See your orders:',
+        order.link,
+        '',
+      ].join('\n'));
+    });
+
+    it('is written in French, with French amounts', () => {
+      const { subject, text } = emailWording.fr.orderConfirmed({ ...confirmation, address: { ...confirmation.address, country: 'US' } });
+      expect(subject).toBe('Votre commande Hearth & Hand est confirmée');
+      expect(plain(text)).toContain('De Maker (commande 4743f592)\n  Bowl (Size: M, Colour: Grey) × 2 : 25,00 $ CA');
+      expect(plain(text)).toContain('Articles : 1 025,00 $ CA\nLivraison : 12,00 $ CA\nTaxes : 136,81 $ CA\nTotal payé : 1 173,81 $ CA');
+      expect(plain(text)).toContain('Livraison à :\nBuyer');
+      expect(text).toContain('États-Unis');
+    });
+
+    it('leaves out amounts Stripe did not give', () => {
+      const text = emailWording.en.orderConfirmed({ ...confirmation, shipping: undefined, tax: undefined, total: undefined }).text;
+      expect(text).toContain('Items: CA$1025.00\n\nShipping to:');
+      expect(text).not.toContain('undefined');
+    });
+  });
+
   it('translates payout reasons the app really gives', () => {
     const folder = new URL('../src/services/', import.meta.url);
     const source = readdirSync(folder).filter((file) => file !== 'emailText.ts').map((file) => readFileSync(new URL(file, folder), 'utf8')).join('\n');

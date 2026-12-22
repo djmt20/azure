@@ -1,5 +1,5 @@
 import { formatMoney, type Currency } from '../../../shared/currency.js';
-import type { Language } from '../../../shared/types/entities.js';
+import type { Language, ShippingAddress } from '../../../shared/types/entities.js';
 
 interface EmailText {
   subject: string;
@@ -27,7 +27,59 @@ interface StuckPayout {
   reason: string;
 }
 
+/** What a buyer paid for in one checkout, which may be one order from each of several sellers. */
+interface OrderConfirmation {
+  orders: Array<{
+    id: string;
+    seller: string;
+    lines: Array<{ productName: string; variantLabel?: string | null; unitPrice: number; quantity: number }>;
+  }>;
+  currency: Currency;
+  subtotal: number;
+  /** As Stripe charged them. Missing only if Stripe left them out. */
+  shipping?: number;
+  tax?: number;
+  total?: number;
+  address: ShippingAddress;
+  /** Where the buyer can see their orders. */
+  link: string;
+}
+
+const COUNTRIES: Record<string, { en: string; fr: string }> = {
+  CA: { en: 'Canada', fr: 'Canada' },
+  US: { en: 'United States', fr: 'États-Unis' },
+};
+
+/** The lines of a confirmation, in either language. */
+function confirmationText(confirmation: OrderConfirmation, language: Language, words: {
+  intro: string; from: (seller: string, reference: string) => string; subtotal: string; shipping: string; tax: string;
+  total: string; shipTo: string; see: string; colon: string;
+}): string {
+  const money = (amount: number) => formatMoney(amount, confirmation.currency, language);
+  const { address } = confirmation;
+  const orders = confirmation.orders.map(({ id, seller, lines }) => [
+    words.from(seller, id.slice(0, 8)),
+    ...lines.map(({ productName, variantLabel, unitPrice, quantity }) =>
+      `  ${productName}${variantLabel ? ` (${variantLabel})` : ''} × ${quantity}${words.colon} ${money(Number(unitPrice) * quantity)}`),
+  ].join('\n'));
+  const totals = [
+    `${words.subtotal}${words.colon} ${money(confirmation.subtotal)}`,
+    ...(confirmation.shipping === undefined ? [] : [`${words.shipping}${words.colon} ${money(confirmation.shipping)}`]),
+    ...(confirmation.tax === undefined ? [] : [`${words.tax}${words.colon} ${money(confirmation.tax)}`]),
+    ...(confirmation.total === undefined ? [] : [`${words.total}${words.colon} ${money(confirmation.total)}`]),
+  ];
+  const place = [
+    address.name,
+    address.line1,
+    ...(address.line2 ? [address.line2] : []),
+    `${address.city}, ${address.region} ${address.postalCode}`,
+    COUNTRIES[address.country]?.[language] ?? address.country,
+  ];
+  return `${words.intro}\n\n${orders.join('\n\n')}\n\n${totals.join('\n')}\n\n${words.shipTo}${words.colon}\n${place.join('\n')}\n\n${words.see}${words.colon}\n${confirmation.link}\n`;
+}
+
 export interface EmailWording {
+  orderConfirmed(confirmation: OrderConfirmation): EmailText;
   refundRequested(order: OrderSummary, seller?: string): EmailText;
   refundApproved(order: OrderSummary, refund: { amount: number; payoutTakenBack: boolean; cancelled: boolean }): EmailText;
   refundDeclined(order: OrderSummary): EmailText;
@@ -45,6 +97,14 @@ const enOrder = (order: OrderSummary) => [
 ].join('\n');
 
 const en: EmailWording = {
+  orderConfirmed: (confirmation) => ({
+    subject: 'Your Hearth & Hand order is confirmed',
+    text: confirmationText(confirmation, 'en', {
+      intro: 'Thank you for your order. Your payment went through, and each maker will send you their part.',
+      from: (seller, reference) => `From ${seller} (order ${reference})`,
+      subtotal: 'Items', shipping: 'Shipping', tax: 'Tax', total: 'Total paid', shipTo: 'Shipping to', see: 'See your orders', colon: ':',
+    }),
+  }),
   passwordReset: (link, minutes) => ({
     subject: 'Reset your Hearth & Hand password',
     text: `Someone asked to reset the password for your Hearth & Hand account. To choose a new one, open this link within ${minutes} minutes:\n\n${link}\n\nThe link works once. If you didn’t ask, you can ignore this email: your password stays the same.\n`,
@@ -94,6 +154,14 @@ export const frenchPayoutReasons: Record<string, string> = {
 };
 
 const fr: EmailWording = {
+  orderConfirmed: (confirmation) => ({
+    subject: 'Votre commande Hearth & Hand est confirmée',
+    text: confirmationText(confirmation, 'fr', {
+      intro: 'Merci pour votre commande. Votre paiement est accepté, et chaque artisan vous enverra ses articles.',
+      from: (seller, reference) => `De ${seller} (commande ${reference})`,
+      subtotal: 'Articles', shipping: 'Livraison', tax: 'Taxes', total: 'Total payé', shipTo: 'Livraison à', see: 'Voir vos achats', colon: '\u00a0:',
+    }),
+  }),
   passwordReset: (link, minutes) => ({
     subject: 'Réinitialiser votre mot de passe Hearth & Hand',
     text: `Quelqu’un a demandé à réinitialiser le mot de passe de votre compte Hearth & Hand. Pour en choisir un nouveau, ouvrez ce lien d’ici ${minutes}\u00a0minutes\u00a0:\n\n${link}\n\nLe lien ne fonctionne qu’une fois. Si vous n’avez rien demandé, ignorez ce courriel\u00a0: votre mot de passe reste le même.\n`,
@@ -126,4 +194,4 @@ const fr: EmailWording = {
 };
 
 export const emailWording: Record<Language, EmailWording> = { en, fr };
-export type { EmailText, OrderSummary };
+export type { EmailText, OrderConfirmation, OrderSummary };
