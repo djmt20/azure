@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Badge, Button, Tab, TabList, Text } from '@fluentui/react-components';
 import { AddRegular } from '@fluentui/react-icons';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index';
 import type { Product } from '../api/types';
 import { describePage, useI18n } from '../i18n';
@@ -16,6 +16,8 @@ interface ProductPageProps {
 export function ProductPage({ onAdd }: ProductPageProps) {
   const { language, t, money, wholeMoney, errorText } = useI18n();
   const { slug = 'hand-thrown-mug' } = useParams();
+  // Links from the cart and checkout name the variant in the order, so the page starts on it.
+  const requestedVariant = useSearchParams()[0].get('variant');
   const [product, setProduct] = useState<Product>();
   const [quantity, setQuantity] = useState(1);
   const [choice, setChoice] = useState<string[]>([]);
@@ -25,10 +27,10 @@ export function ProductPage({ onAdd }: ProductPageProps) {
     setError('');
     void api.getProduct(slug).then((value) => {
       setProduct(value);
-      setChoice(value ? firstChoice(value) : []);
+      setChoice(value ? firstChoice(value, requestedVariant) : []);
       if (!value) setError(t.product.gone);
     }).catch((reason: unknown) => setError(errorText(reason, t.product.loadFailed)));
-  }, [slug]);
+  }, [slug, requestedVariant]);
   useEffect(() => {
     if (!product) return undefined;
     describePage({ name: product.name, description: (language === 'fr' && product.descriptionFr) || product.description });
