@@ -21,6 +21,18 @@ export interface User {
 
 export interface PublicUser extends Omit<User, 'passwordHash'> {}
 
+/** An emailed link to reset a password. Only a hash of its code is kept. */
+export interface PasswordReset {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: string;
+  /** When the link was used, or made useless by another link being used. */
+  usedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AdminUser {
   id: string;
   email: string;

@@ -293,7 +293,9 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .auth-form > button { margin-top: 6px; }
 .form-error { padding: 10px 12px; border-radius: 7px; background: #fff0ef; color: #a43126; font-size: 12px; }
 .auth-switch { margin-top: 20px; color: var(--muted); text-align: center; font-size: 12px; }
-.auth-switch a { color: var(--brand); font-weight: 750; }
+.auth-switch a, .auth-text-button { color: var(--brand); font-weight: 750; }
+.auth-text-button { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.auth-forgot { align-self: flex-end; margin-top: -6px; color: var(--brand); font-size: 12px; font-weight: 700; }
 .auth-footnote { color: var(--muted); font-size: 11px; }
 
 /* Long names, such as an email address used as a store name, must not widen the page. */
@@ -438,7 +440,8 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
   :root .fui-Button:not(.seller-sidebar *) { min-width: 44px; }
   .avatar-button { width: 44px; height: 44px; }
   .nav-link, .back-link, .text-link, .brand, .auth-brand { display: inline-flex; align-items: center; min-height: 44px; }
-  .auth-switch a { display: inline-block; padding: 12px 4px; }
+  .auth-switch a, .auth-text-button { display: inline-block; padding: 12px 4px; }
+  .auth-forgot { display: inline-flex; align-items: center; min-height: 44px; margin-top: -14px; }
 }
 @media (hover: none) {
   .product-card:hover { transform: none; border-color: var(--border); box-shadow: var(--shadow-soft); }

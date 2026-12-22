@@ -33,7 +33,7 @@ export function Layout({ user, onLogout }: LayoutProps) {
   useEffect(() => {
     if (signedIn && !loadsOwnCart) void api.getCart().catch(() => undefined);
   }, [signedIn, loadsOwnCart, location.pathname]);
-  const isAuthPage = location.pathname === '/login' || location.pathname === '/create-account';
+  const isAuthPage = ['/login', '/create-account', '/forgot-password', '/reset-password'].includes(location.pathname);
 
   if (isAuthPage) return <Outlet />;
 

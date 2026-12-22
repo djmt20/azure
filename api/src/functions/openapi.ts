@@ -13,6 +13,8 @@ const openApiDocument = {
     '/auth/login': { post: { summary: 'Login', responses: { '200': { description: 'Session created' }, '401': { description: 'Invalid credentials' } } } },
     '/auth/me': { get: { summary: 'Current user', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Current user' } } } },
     '/auth/language': { put: { summary: 'Save the language for emails', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Language saved' } } } },
+    '/auth/password-reset': { post: { summary: 'Email a link to reset the password; the same answer whether or not the account exists', responses: { '202': { description: 'Accepted' } } } },
+    '/auth/password-reset/confirm': { post: { summary: 'Set a new password with the emailed link\'s code, and sign in', responses: { '200': { description: 'Password changed; a new session' }, '400': { description: 'The link has expired or was already used' } } } },
     '/sellers': { post: { summary: 'Create or update seller profile', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Seller created' } } } },
     '/products': { get: { summary: 'Search products', responses: { '200': { description: 'Product results' } } } },
     '/products/{slug}': { get: { summary: 'Get product detail', responses: { '200': { description: 'Product detail, with its options and a price and inventory for each variant' }, '404': { description: 'Product not found' } } } },

@@ -6,6 +6,7 @@ import type { MarketplaceUser, Product } from './api/types';
 import { useI18n } from './i18n';
 import { Layout } from './components/Layout';
 import { AuthPages } from './pages/AuthPages';
+import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordResetPages';
 import { CartPage } from './pages/CartPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { DiscoverPage } from './pages/DiscoverPage';
@@ -66,6 +67,8 @@ export default function App() {
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/login" element={<AuthPages onAuthenticated={() => setUser(api.getCurrentUser())} />} />
           <Route path="/create-account" element={<AuthPages onAuthenticated={() => setUser(api.getCurrentUser())} />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage onAuthenticated={() => setUser(api.getCurrentUser())} />} />
           <Route path="*" element={<DiscoverPage onAdd={(product) => void addToCart(product)} />} />
         </Route>
       </Routes>
