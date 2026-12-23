@@ -119,7 +119,7 @@ Release the API before the website, because the website sends pages to it.
 
 ## Stripe Connect Setup
 
-Use a Stripe sandbox and set `STRIPE_SECRET_KEY` to a server-side key with the required permissions. Set `PUBLIC_APP_URL` to the frontend origin and `STRIPE_PLATFORM_FEE_RATE` to the platform's share of each product subtotal (the sample defaults to 10%). The platform also pays Stripe processing fees; confirm your fee covers them.
+Use a Stripe sandbox and set `STRIPE_SECRET_KEY` to a server-side key with the required permissions. Set `PUBLIC_APP_URL` to the frontend origin and `STRIPE_PLATFORM_FEE_RATE` to the platform's share of each product subtotal (the sample defaults to 10%). An admin can give a seller their own rate from **Sellers** in the dashboard (`sellers.fee_rate`, `PUT /api/manage/sellers/{id}/fee`); empty means the default. Each checkout line keeps its seller's rate at the moment the buyer checks out (`checkout_session_items.fee_rate`), so a change never alters an order already placed. The platform also pays Stripe processing fees; confirm your fee covers them.
 
 Checkout calculates tax with [Stripe Tax](https://docs.stripe.com/tax/set-up) from the buyer's delivery address. The platform is the liable party (`automatic_tax.liability: self`): it keeps the tax collected and must remit it, while each seller receives their products minus the platform fee, plus their own shipping. Shipping is $6 per seller, or free when the items from that seller are over $50; change it in both `api/src/services/payouts.ts` and `web/src/shipping.ts`. Before taking payments:
 

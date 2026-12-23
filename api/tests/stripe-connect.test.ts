@@ -327,6 +327,19 @@ describe('Stripe Connect integration', () => {
       expect(await database.count('checkoutSessions')).toBe(0);
     });
 
+    it('pays each seller the fee set for them when the buyer checked out, not a later one', async () => {
+      await database.update('sellers', otherSellerId, { feeRate: 0.05 });
+      const { checkoutSessionId } = (await invoke('createCheckoutSession', body)).jsonBody;
+      const saved = await database.findAll<any>('checkoutSessionItems', { filter: { checkoutSessionId } });
+      expect(saved.map(({ sellerId, feeRate }: any) => [sellerId, feeRate]).sort()).toEqual([[otherSellerId, 0.05], [sellerId, 0.1]].sort());
+      // Changed after the buyer checked out, so it is for the next order.
+      await database.update('sellers', otherSellerId, { feeRate: 0.3 });
+      expect((await deliver()).jsonBody).toMatchObject({ fulfilled: true });
+      // Maker: $20 - 10% + $6 = $24.00, or C$34.58. Other: $20 - 5% + $6 = $25.00, or C$36.02, at 1.44085.
+      const amounts = Object.fromEntries(mocks.transferCreate.mock.calls.map(([params]: any) => [params.destination, params.amount]));
+      expect(amounts).toEqual({ acct_seller: 3458, acct_other: 3602 });
+    });
+
     it('pays each seller from the charge in its settlement currency', async () => {
       const { checkoutSessionId } = (await invoke('createCheckoutSession', body)).jsonBody;
       expect((await deliver()).jsonBody).toMatchObject({ fulfilled: true });
@@ -858,6 +871,13 @@ describe('Stripe Connect integration', () => {
     const lines = [line('at', 25, 2), line('over', 30), line('over', 20.01), line('small', 9.99)];
     expect([...shippingBySeller(lines, SHIPPING_RULE)]).toEqual([['at', 600], ['over', 0], ['small', 600]]);
     expect([...splitSellerPayouts(lines, SHIPPING_RULE, 0.1)]).toEqual([['at', 5100], ['over', 4501], ['small', 1499]]);
+  });
+
+  it('takes each seller\'s own fee when their lines have one, and the default otherwise', () => {
+    const line = (id: string, unitPrice: number, feeRate?: number | null) => ({ sellerId: id, unitPrice, quantity: 1, feeRate });
+    const lines = [line('cheap', 40, 0.05), line('none', 40, 0), line('older', 40, null), line('missing', 40)];
+    // $40 of products and $6 shipping each: 5% keeps $2, 0% keeps nothing, the default 10% keeps $4.
+    expect([...splitSellerPayouts(lines, SHIPPING_RULE, 0.1)]).toEqual([['cheap', 4400], ['none', 4600], ['older', 4200], ['missing', 4200]]);
   });
 
   it('rejects an address Stripe Tax cannot resolve without saving a checkout', async () => {

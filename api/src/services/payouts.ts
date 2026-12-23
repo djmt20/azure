@@ -7,6 +7,8 @@ export interface PayoutLine {
   sellerId: string;
   unitPrice: number;
   quantity: number;
+  /** The seller's rate when the buyer checked out. Lines from before rates were per seller have none. */
+  feeRate?: number | null;
 }
 
 export function toCents(amount: number): number {
@@ -39,12 +41,16 @@ export function shippingBySeller(lines: PayoutLine[], rule: ShippingRule): Map<s
 /**
  * Each seller's share of one buyer payment, in the cents the buyer was charged in: their products,
  * minus the platform fee, plus their own shipping. Tax is never included; the platform collects
- * and remits it.
+ * and remits it. Each seller's fee is the rate saved with their lines, or else `defaultRate`.
  */
-export function splitSellerPayouts(lines: PayoutLine[], rule: ShippingRule, feeRate: number): Map<string, number> {
+export function splitSellerPayouts(lines: PayoutLine[], rule: ShippingRule, defaultRate: number): Map<string, number> {
   const shipping = shippingBySeller(lines, rule);
+  const rate = (sellerId: string) => {
+    const saved = lines.find((line) => line.sellerId === sellerId && line.feeRate != null)?.feeRate;
+    return saved == null ? defaultRate : Number(saved);
+  };
   return new Map([...goodsBySeller(lines)].map(
-    ([sellerId, goods]) => [sellerId, goods - Math.round(goods * feeRate) + shipping.get(sellerId)!],
+    ([sellerId, goods]) => [sellerId, goods - Math.round(goods * rate(sellerId)) + shipping.get(sellerId)!],
   ));
 }
 

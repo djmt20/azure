@@ -87,6 +87,27 @@ paths:
         '200': { description: Seller list }
         '401': { description: Authentication required }
         '403': { description: Admins only }
+  /manage/sellers/{id}/fee:
+    put:
+      summary: Set the share of a seller's product sales the marketplace keeps, from their next checkout (admins only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [feePercent]
+              properties:
+                feePercent: { type: number, minimum: 0, maximum: 99.99, nullable: true, description: 'Such as 8.5; null for the platform default' }
+      responses:
+        '200': { description: Fee saved }
+        '401': { description: Authentication required }
+        '403': { description: Admins only }
+        '404': { description: Seller not found }
+        '422': { description: Not a percentage from 0 to 99.99 with at most two decimals }
   /sellers:
     post:
       security: [{ bearerAuth: [] }]

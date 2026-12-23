@@ -15,6 +15,7 @@ import { api } from '../api/index';
 import type { AdminSeller, CreateSellerInput, Currency, Product, SellerDashboardData, SellerCountry, SellerOrder, SellerPaymentStatus, SellerProductInput } from '../api/types';
 import { useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
+import { percentOf, SellerFeeField } from '../components/SellerFeeField';
 import { deliveryCountries } from '../regions';
 
 type DashboardView = 'overview' | 'listings' | 'orders' | 'sellers';
@@ -51,6 +52,7 @@ export function SellerDashboardPage() {
     return requested === 'orders' ? 'orders' : 'listings';
   });
   const [sellers, setSellers] = useState<AdminSeller[]>();
+  const [defaultFeeRate, setDefaultFeeRate] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<SellerProductInput>(emptyProduct);
   const [optionRows, setOptionRows] = useState<OptionRow[]>([]);
@@ -78,7 +80,8 @@ export function SellerDashboardPage() {
   // Loaded the first time an admin opens the page.
   useEffect(() => {
     if (!isAdmin || view !== 'sellers' || sellers) return;
-    void api.getAdminSellers().then(setSellers).catch((reason: unknown) => setError(errorText(reason, t.seller.sellersFailed)));
+    void api.getAdminSellers().then((list) => { setSellers(list.sellers); setDefaultFeeRate(list.defaultFeeRate); })
+      .catch((reason: unknown) => setError(errorText(reason, t.seller.sellersFailed)));
   }, [isAdmin, view, sellers]);
 
   const loadDashboard = async () => {
@@ -445,18 +448,19 @@ export function SellerDashboardPage() {
         {view === 'sellers' && isAdmin && (
           <section aria-labelledby="sellers-heading">
             <div className="section-heading dashboard-orders-heading">
-              <div><span className="eyebrow">{t.seller.sellersEyebrow}</span><h2 id="sellers-heading">{t.seller.allSellers}</h2></div>
+              <div><span className="eyebrow">{t.seller.sellersEyebrow}</span><h2 id="sellers-heading">{t.seller.allSellers}</h2>{sellers && <p className="seller-listings-hint">{t.seller.feeHint(percentOf(defaultFeeRate))}</p>}</div>
               {sellers && <Text className="muted">{t.seller.sellerCount(sellers.length)}</Text>}
             </div>
             {!sellers ? !error && <PageLoading label={t.seller.loadingSellers} /> : (
               <div className="table-scroll"><table role="table" className="data-table seller-products-table">
-                <thead role="rowgroup"><tr role="row"><th role="columnheader">{t.seller.sellerName}</th><th role="columnheader">{t.seller.sellerEmail}</th></tr></thead>
+                <thead role="rowgroup"><tr role="row"><th role="columnheader">{t.seller.sellerName}</th><th role="columnheader">{t.seller.sellerEmail}</th><th role="columnheader">{t.seller.fee}</th></tr></thead>
                 <tbody role="rowgroup">
                   {sellers.map((seller) => <tr role="row" key={seller.id}>
                     <td role="cell"><div className="admin-seller-name"><strong>{seller.name || '—'}</strong><small>{seller.storefront}</small></div></td>
                     <td role="cell" className="admin-seller-email" data-label={t.seller.sellerEmail}>{seller.email ? <a href={`mailto:${seller.email}`}>{seller.email}</a> : '—'}</td>
+                    <td role="cell" data-label={t.seller.fee}><SellerFeeField seller={seller} defaultRate={defaultFeeRate} onSaved={(next) => setSellers((list) => list?.map((item) => (item.id === next.id ? next : item)))} /></td>
                   </tr>)}
-                  {sellers.length === 0 && <tr role="row"><td role="cell" colSpan={2} className="no-orders">{t.seller.noSellers}</td></tr>}
+                  {sellers.length === 0 && <tr role="row"><td role="cell" colSpan={3} className="no-orders">{t.seller.noSellers}</td></tr>}
                 </tbody>
               </table></div>
             )}
