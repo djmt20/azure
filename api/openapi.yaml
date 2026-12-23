@@ -79,6 +79,14 @@ paths:
         '200': { description: Password changed; a new session }
         '400': { description: The link has expired or was already used }
         '422': { description: Password too short }
+  /manage/sellers:
+    get:
+      summary: List every seller, newest first, with the name and email of their account (admins only)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Seller list }
+        '401': { description: Authentication required }
+        '403': { description: Admins only }
   /sellers:
     post:
       security: [{ bearerAuth: [] }]

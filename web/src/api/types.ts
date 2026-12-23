@@ -34,6 +34,16 @@ export interface Product {
   variants: ProductVariant[];
 }
 
+/** A seller as an admin sees them: the account that owns the storefront. */
+export interface AdminSeller {
+  id: string;
+  name: string;
+  email: string;
+  storefront: string;
+  storefrontSlug: string;
+  createdAt: string;
+}
+
 export interface SellerProductInput {
   name: string;
   slug: string;
