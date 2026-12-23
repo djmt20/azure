@@ -266,6 +266,13 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .admin-seller-name small { margin-top: 2px; color: var(--muted); font-size: 11px; }
 .admin-seller-email { overflow-wrap: anywhere; }
 .admin-seller-email a { color: var(--brand); }
+.admin-fee-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 190px; }
+.admin-fee-input { display: inline-flex; align-items: center; gap: 4px; }
+.admin-fee-input input { width: 76px; min-height: 32px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--raised); font: inherit; text-align: right; }
+.admin-fee-input input::placeholder { color: var(--muted); opacity: .55; }
+.admin-fee-form small { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+.admin-fee-form small:empty { display: none; }
+.admin-fee-form .admin-fee-error { color: #b42318; }
 .seller-product-actions .seller-remove-product { color: #b42318; }
 .seller-overview-callout { margin-top: 34px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

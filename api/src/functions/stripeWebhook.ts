@@ -35,6 +35,7 @@ interface CheckoutSessionItem {
   variantLabel?: string | null;
   unitPrice: number;
   quantity: number;
+  feeRate?: number | null;
 }
 
 app.http('stripeWebhook', {

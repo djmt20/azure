@@ -52,6 +52,8 @@ export interface Seller {
   stripeAccountId?: string;
   /** What the seller's prices are in, and what buyers are charged in. */
   currency: Currency;
+  /** The share of their product sales the marketplace keeps, set by an admin. Empty means the default. */
+  feeRate?: number | null;
   createdAt: string;
   updatedAt: string;
 }

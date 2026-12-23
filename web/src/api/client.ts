@@ -374,10 +374,19 @@ export const liveClient = {
     });
   },
 
-  /** Every seller, for an admin. */
-  async getAdminSellers(): Promise<AdminSeller[]> {
-    const response = await request<{ items: AdminSeller[] }>('/manage/sellers');
-    return response.items;
+  /** Every seller, for an admin, with the fee that applies when a seller has none of their own. */
+  async getAdminSellers(): Promise<{ sellers: AdminSeller[]; defaultFeeRate: number }> {
+    const response = await request<{ items: AdminSeller[]; defaultFeeRate: number }>('/manage/sellers');
+    return { sellers: response.items, defaultFeeRate: response.defaultFeeRate };
+  },
+
+  /** Sets a seller's fee as a percentage, or back to the default with null. It applies from their next checkout. */
+  async saveSellerFee(sellerId: string, feePercent: number | null): Promise<AdminSeller> {
+    const response = await request<{ seller: AdminSeller }>(`/manage/sellers/${encodeURIComponent(sellerId)}/fee`, {
+      method: 'PUT',
+      body: JSON.stringify({ feePercent }),
+    });
+    return response.seller;
   },
 
   async getSellerProducts(): Promise<Product[]> {

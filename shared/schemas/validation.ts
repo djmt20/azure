@@ -120,6 +120,12 @@ export const checkoutSchema = z.object({
   currency: z.enum(CURRENCIES).optional(),
 }).strict();
 
+/** A percentage of a seller's product sales, to two decimal places, or null for the platform's default. */
+export const sellerFeeSchema = z.object({
+  feePercent: z.number().min(0).max(99.99).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, 'Use at most two decimal places').nullable(),
+}).strict();
+export const sellerIdParamsSchema = z.object({ id: z.string().uuid() });
+
 export const sellerCurrencySchema = z.object({ currency: z.enum(CURRENCIES) }).strict();
 
 export const updateOrderSchema = z.object({

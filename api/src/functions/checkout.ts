@@ -35,6 +35,8 @@ interface CheckoutSessionItem {
   variantLabel: string | null;
   unitPrice: number;
   quantity: number;
+  /** The seller's fee when the buyer checked out, so that a later change does not alter this order. */
+  feeRate: number;
 }
 
 // Stripe's product tax code for shipping charges.
@@ -122,7 +124,7 @@ app.http('createCheckoutSession', {
         createdAt: now,
         updatedAt: now,
       });
-      for (const { item, product, line } of lines) {
+      for (const { item, product, line, seller } of lines) {
         await trx.create<CheckoutSessionItem>('checkoutSessionItems', {
           id: randomUUID(),
           checkoutSessionId: localSessionId,
@@ -133,6 +135,7 @@ app.http('createCheckoutSession', {
           variantLabel: line.label,
           unitPrice: line.price,
           quantity: item.quantity,
+          feeRate: seller.feeRate ?? getPlatformFeeRate(),
         });
       }
     });
@@ -187,6 +190,7 @@ app.http('createCheckoutSession', {
         // Fixed now so that payouts match this order even if the settings change before it is paid.
         shipping_per_seller_cents: String(SHIPPING_RULE.perSellerCents),
         shipping_free_over_cents: String(SHIPPING_RULE.freeOverCents),
+        // The default. Each seller's own rate is saved with their checkout lines.
         platform_fee_rate: String(getPlatformFeeRate()),
       },
       payment_intent_data: {

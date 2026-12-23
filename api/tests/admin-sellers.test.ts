@@ -39,10 +39,11 @@ describe('admin seller list', () => {
     const response = await list();
     expect(response.status).toBe(200);
     expect(response.jsonBody).toEqual({
+      defaultFeeRate: 0.1,
       total: 2,
       items: [
-        { id: 's2', name: 'Ben Weaver', email: 'ben@example.test', storefront: 'Loom & Thread', storefrontSlug: 'loom-thread', createdAt: '2026-12-20T00:00:00.000Z' },
-        { id: 's1', name: 'Ada Potter', email: 'ada@example.test', storefront: 'Clay Corner', storefrontSlug: 'clay-corner', createdAt: '2026-12-01T00:00:00.000Z' },
+        { id: 's2', name: 'Ben Weaver', email: 'ben@example.test', storefront: 'Loom & Thread', storefrontSlug: 'loom-thread', feeRate: null, createdAt: '2026-12-20T00:00:00.000Z' },
+        { id: 's1', name: 'Ada Potter', email: 'ada@example.test', storefront: 'Clay Corner', storefrontSlug: 'clay-corner', feeRate: null, createdAt: '2026-12-01T00:00:00.000Z' },
       ],
     });
     expect(JSON.stringify(response.jsonBody)).not.toContain('passwordHash');
@@ -59,6 +60,48 @@ describe('admin seller list', () => {
     const routes = readdirSync(folder).flatMap((file) => [...readFileSync(new URL(file, folder), 'utf8').matchAll(/route: '([^']*)'/g)].map((match) => match[1]!));
     expect(routes).toContain('manage/sellers');
     expect(routes.filter((route) => /^admin(\/|$)/i.test(route))).toEqual([]);
+  });
+
+  describe('fee', () => {
+    const save = (id: string, body: unknown) => mocks.handlers.get('saveSellerFee')!({
+      method: 'PUT', url: `http://localhost/api/manage/sellers/${id}/fee`, query: new URLSearchParams(), params: { id }, headers: new Headers(), json: async () => body,
+    }, { invocationId: 'test' });
+    const s1 = '00000000-0000-4000-8000-000000000001';
+
+    beforeEach(async () => {
+      await database.create('sellers', { id: s1, userId: 'u1', displayName: 'Fee Studio', storefrontSlug: 'fee-studio', currency: 'usd', createdAt: '2026-12-22T00:00:00.000Z' });
+    });
+
+    it('lists each seller\'s fee, empty for the default, with the default itself', async () => {
+      const { jsonBody } = await list();
+      expect(jsonBody.defaultFeeRate).toBe(0.1);
+      expect(jsonBody.items.find((item: any) => item.id === s1).feeRate).toBeNull();
+    });
+
+    it('saves a percentage as a fraction, and an empty one as the default', async () => {
+      const response = await save(s1, { feePercent: 8.5 });
+      expect(response.status).toBe(200);
+      expect(response.jsonBody).toMatchObject({ seller: { id: s1, name: 'Ada Potter', email: 'ada@example.test', storefront: 'Fee Studio', feeRate: 0.085 }, defaultFeeRate: 0.1 });
+      expect((await database.findById<any>('sellers', s1)).feeRate).toBe(0.085);
+      expect((await save(s1, { feePercent: 0 })).jsonBody.seller.feeRate).toBe(0);
+      expect((await save(s1, { feePercent: 12.25 })).jsonBody.seller.feeRate).toBe(0.1225);
+      expect((await save(s1, { feePercent: null })).jsonBody.seller.feeRate).toBeNull();
+    });
+
+    it.each([[100], [-1], [1.234], ['10'], [undefined]])('refuses %s', async (feePercent) => {
+      expect((await save(s1, { feePercent })).status).toBe(422);
+      expect((await database.findById<any>('sellers', s1)).feeRate).toBeUndefined();
+    });
+
+    it('lets only an admin change it', async () => {
+      mocks.role.current = 'seller';
+      expect((await save(s1, { feePercent: 1 })).status).toBe(403);
+      expect((await database.findById<any>('sellers', s1)).feeRate).toBeUndefined();
+    });
+
+    it('says so for a seller that does not exist', async () => {
+      expect((await save('00000000-0000-4000-8000-000000000099', { feePercent: 1 })).status).toBe(404);
+    });
   });
 
   it('takes no query', async () => {

@@ -41,6 +41,8 @@ export interface AdminSeller {
   email: string;
   storefront: string;
   storefrontSlug: string;
+  /** The share of their product sales the marketplace keeps, such as 0.085. Null means the default. */
+  feeRate: number | null;
   createdAt: string;
 }
 
