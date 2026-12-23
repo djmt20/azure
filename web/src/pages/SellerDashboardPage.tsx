@@ -7,16 +7,17 @@ import {
   DeleteRegular,
   DismissRegular,
   EditRegular,
+  PeopleRegular,
   StoreMicrosoftRegular,
 } from '@fluentui/react-icons';
 import { ApiError } from '../api/client';
 import { api } from '../api/index';
-import type { CreateSellerInput, Currency, Product, SellerDashboardData, SellerCountry, SellerOrder, SellerPaymentStatus, SellerProductInput } from '../api/types';
+import type { AdminSeller, CreateSellerInput, Currency, Product, SellerDashboardData, SellerCountry, SellerOrder, SellerPaymentStatus, SellerProductInput } from '../api/types';
 import { useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
 import { deliveryCountries } from '../regions';
 
-type DashboardView = 'overview' | 'listings' | 'orders';
+type DashboardView = 'overview' | 'listings' | 'orders' | 'sellers';
 
 import { optionsFrom, VariantEditor, variantInput, variantRowsFor, type OptionRow, type VariantCells } from '../components/VariantEditor';
 const emptyProduct: SellerProductInput = {
@@ -43,9 +44,13 @@ export function SellerDashboardPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [paymentStatus, setPaymentStatus] = useState<SellerPaymentStatus>();
   const [country, setCountry] = useState<SellerCountry | ''>('');
-  const [view, setView] = useState<DashboardView>(
-    () => new URLSearchParams(window.location.search).get('view') === 'orders' ? 'orders' : 'listings',
-  );
+  const [view, setView] = useState<DashboardView>(() => {
+    const requested = new URLSearchParams(window.location.search).get('view');
+    // Only admins have the sellers page.
+    if (requested === 'sellers' && api.getCurrentUser()?.role === 'admin') return 'sellers';
+    return requested === 'orders' ? 'orders' : 'listings';
+  });
+  const [sellers, setSellers] = useState<AdminSeller[]>();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<SellerProductInput>(emptyProduct);
   const [optionRows, setOptionRows] = useState<OptionRow[]>([]);
@@ -70,6 +75,11 @@ export function SellerDashboardPage() {
   });
   const user = api.getCurrentUser();
   const isAdmin = user?.role === 'admin';
+  // Loaded the first time an admin opens the page.
+  useEffect(() => {
+    if (!isAdmin || view !== 'sellers' || sellers) return;
+    void api.getAdminSellers().then(setSellers).catch((reason: unknown) => setError(errorText(reason, t.seller.sellersFailed)));
+  }, [isAdmin, view, sellers]);
 
   const loadDashboard = async () => {
     const [nextDashboard, nextProducts, nextPaymentStatus] = await Promise.all([
@@ -352,6 +362,7 @@ export function SellerDashboardPage() {
         <Button appearance="subtle" icon={<StoreMicrosoftRegular />} className={view === 'overview' ? 'sidebar-selected' : ''} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => setView('overview')}>{t.seller.overview}</Button>
         <Button appearance="subtle" icon={<BoxRegular />} className={view === 'listings' ? 'sidebar-selected' : ''} aria-current={view === 'listings' ? 'page' : undefined} onClick={() => setView('listings')}>{t.seller.listings}</Button>
         <Button appearance="subtle" icon={<ArrowUpRightRegular />} className={view === 'orders' ? 'sidebar-selected' : ''} aria-current={view === 'orders' ? 'page' : undefined} onClick={() => setView('orders')}>{t.seller.customerOrders}</Button>
+        {isAdmin && <Button appearance="subtle" icon={<PeopleRegular />} className={view === 'sellers' ? 'sidebar-selected' : ''} aria-current={view === 'sellers' ? 'page' : undefined} onClick={() => setView('sellers')}>{t.seller.sellers}</Button>}
         <span className="eyebrow sidebar-subhead">{t.seller.account}</span>
         <Button appearance="subtle" icon={<StoreMicrosoftRegular />} className="sidebar-storefront" onClick={() => window.location.assign('/')}>{t.seller.storefront}</Button>
         <div className="seller-sidebar-note"><span className="maker-avatar">{isAdmin ? 'AD' : dashboard.storefront.slice(0, 2).toUpperCase()}</span><span>{storefront}<small>{isAdmin ? t.seller.adminAccount : t.seller.makerAccount}</small></span></div>
@@ -360,7 +371,7 @@ export function SellerDashboardPage() {
         <div className="section-heading page-title">
           <div>
             <span className="eyebrow">{t.seller.workspace}</span>
-            <h1>{view === 'listings' ? t.seller.productListings : view === 'orders' ? t.seller.customerOrders : storefront}</h1>
+            <h1>{view === 'listings' ? t.seller.productListings : view === 'orders' ? t.seller.customerOrders : view === 'sellers' ? t.seller.sellers : storefront}</h1>
           </div>
           {view === 'listings' && !isAdmin && <Button appearance="primary" icon={<AddRegular />} onClick={openCreate}>{t.seller.addProduct}</Button>}
           {view !== 'listings' && <Button appearance="primary" icon={<BoxRegular />} onClick={() => setView('listings')}>{t.seller.manageListings}</Button>}
@@ -429,6 +440,27 @@ export function SellerDashboardPage() {
             <div><span className="eyebrow">{t.seller.workspace}</span><h2>{t.seller.calloutTitle}</h2><p>{t.seller.calloutText}</p></div>
             {!isAdmin && <Button appearance="primary" icon={<AddRegular />} onClick={() => { setView('listings'); openCreate(); }}>{t.seller.addProduct}</Button>}
           </div>
+        )}
+
+        {view === 'sellers' && isAdmin && (
+          <section aria-labelledby="sellers-heading">
+            <div className="section-heading dashboard-orders-heading">
+              <div><span className="eyebrow">{t.seller.sellersEyebrow}</span><h2 id="sellers-heading">{t.seller.allSellers}</h2></div>
+              {sellers && <Text className="muted">{t.seller.sellerCount(sellers.length)}</Text>}
+            </div>
+            {!sellers ? !error && <PageLoading label={t.seller.loadingSellers} /> : (
+              <div className="table-scroll"><table role="table" className="data-table seller-products-table">
+                <thead role="rowgroup"><tr role="row"><th role="columnheader">{t.seller.sellerName}</th><th role="columnheader">{t.seller.sellerEmail}</th></tr></thead>
+                <tbody role="rowgroup">
+                  {sellers.map((seller) => <tr role="row" key={seller.id}>
+                    <td role="cell"><div className="admin-seller-name"><strong>{seller.name || '—'}</strong><small>{seller.storefront}</small></div></td>
+                    <td role="cell" className="admin-seller-email" data-label={t.seller.sellerEmail}>{seller.email ? <a href={`mailto:${seller.email}`}>{seller.email}</a> : '—'}</td>
+                  </tr>)}
+                  {sellers.length === 0 && <tr role="row"><td role="cell" colSpan={2} className="no-orders">{t.seller.noSellers}</td></tr>}
+                </tbody>
+              </table></div>
+            )}
+          </section>
         )}
 
         {view === 'orders' && (

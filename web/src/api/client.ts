@@ -32,6 +32,7 @@ import type {
   SellerPaymentOnboarding,
   SellerPaymentStatus,
   SellerProductInput,
+  AdminSeller,
   ShopperOrder,
 } from './types';
 import { lineName } from '../variants';
@@ -371,6 +372,12 @@ export const liveClient = {
       method: 'POST',
       body: JSON.stringify({ country }),
     });
+  },
+
+  /** Every seller, for an admin. */
+  async getAdminSellers(): Promise<AdminSeller[]> {
+    const response = await request<{ items: AdminSeller[] }>('/manage/sellers');
+    return response.items;
   },
 
   async getSellerProducts(): Promise<Product[]> {
