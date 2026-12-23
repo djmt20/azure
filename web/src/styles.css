@@ -260,6 +260,8 @@ h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-
 .seller-product-cell strong, .seller-product-cell small { display: block; }
 .seller-product-cell small { margin-top: 2px; color: var(--muted); font-size: 11px; }
 .seller-product-actions { display: flex; justify-content: flex-end; gap: 6px; }
+/* Storefront names can be long email addresses, which would push the actions out of view. */
+.seller-storefront-cell { max-width: 160px; overflow-wrap: anywhere; }
 .seller-product-actions .seller-remove-product { color: #b42318; }
 .seller-overview-callout { margin-top: 34px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

@@ -407,17 +407,18 @@ export function SellerDashboardPage() {
               <Text className="muted">{t.seller.productCount(products.length)}</Text>
             </div>
             <div className="table-scroll"><table role="table" className="data-table seller-products-table">
-              <thead role="rowgroup"><tr role="row"><th role="columnheader">{t.seller.product}</th><th role="columnheader">{t.seller.category}</th><th role="columnheader">{t.seller.price}</th><th role="columnheader">{t.seller.inventory}</th><th role="columnheader">{t.purchases.status}</th><th role="columnheader"><span className="sr-only">{t.seller.actions}</span></th></tr></thead>
+              <thead role="rowgroup"><tr role="row"><th role="columnheader">{t.seller.product}</th>{isAdmin && <th role="columnheader">{t.seller.storefront}</th>}<th role="columnheader">{t.seller.category}</th><th role="columnheader">{t.seller.price}</th><th role="columnheader">{t.seller.inventory}</th><th role="columnheader">{t.purchases.status}</th><th role="columnheader"><span className="sr-only">{t.seller.actions}</span></th></tr></thead>
               <tbody role="rowgroup">
                 {products.map((product) => <tr role="row" key={product.id}>
                   <td role="cell"><button type="button" className="seller-product-cell seller-product-cell-button" onClick={() => openEdit(product)} aria-label={t.seller.editDetailsFor(product.name)}>{product.image ? <img src={product.image} alt="" /> : <span className="seller-product-placeholder" aria-hidden="true">{product.name.slice(0, 2).toUpperCase()}</span>}<div><strong>{product.name}</strong><small>/{product.slug}</small></div></button></td>
+                  {isAdmin && <td role="cell" className="seller-storefront-cell" data-label={t.seller.storefront}>{product.seller}</td>}
                   <td role="cell" data-label={t.seller.category}>{product.category}</td>
                   <td role="cell" data-label={t.seller.price}>{product.variants.length && Math.max(...product.variants.map(({ price }) => price)) > product.price ? t.product.from(money(product.price, product.currency)) : money(product.price, product.currency)}</td>
                   <td role="cell" data-label={t.seller.inventory}>{product.inventory}</td>
                   <td role="cell" data-label={t.purchases.status}><Badge appearance="tint" color={product.inventory > 0 ? 'success' : 'warning'}>{product.inventory > 0 ? t.seller.live : t.outOfStock}</Badge></td>
                   <td role="cell"><div className="seller-product-actions"><Button appearance="secondary" size="small" icon={<EditRegular />} aria-label={t.seller.editDetailsFor(product.name)} onClick={() => openEdit(product)}>{t.seller.editDetails}</Button><Button appearance="subtle" size="small" icon={<DeleteRegular />} className="seller-remove-product" aria-label={t.seller.deleteItem(product.name)} disabled={deletingId === product.id} onClick={() => void removeProduct(product)}>{deletingId === product.id ? t.seller.deleting : t.seller.delete}</Button></div></td>
                 </tr>)}
-                {products.length === 0 && <tr role="row"><td role="cell" colSpan={6} className="no-orders">{t.seller.noProducts}</td></tr>}
+                {products.length === 0 && <tr role="row"><td role="cell" colSpan={isAdmin ? 7 : 6} className="no-orders">{t.seller.noProducts}</td></tr>}
               </tbody>
             </table></div>
           </section>
