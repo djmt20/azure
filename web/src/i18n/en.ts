@@ -26,6 +26,8 @@ export const en = {
   removeItem: (name: string) => `Remove ${name}`,
   readyToShip: 'Ready to ship',
   outOfStock: 'Out of Stock',
+  /** Admin accounts are kept apart from customers and have no cart. */
+  adminCannotShop: 'Admin accounts cannot buy. Sign in with a customer account to shop.',
 
   status: {
     Preparing: 'Preparing',

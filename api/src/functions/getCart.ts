@@ -1,6 +1,6 @@
 import { app } from '@azure/functions';
 import { emptyQuerySchema } from '../../../shared/schemas/validation.js';
-import { requireUser } from '../middleware/authenticate.js';
+import { requireShopper } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { validateQuery } from '../middleware/validateRequest.js';
 import { getOrCreateCart, listCartItems } from '../services/marketplace.js';
@@ -13,7 +13,7 @@ app.http('getCart', {
   handler: httpHandler(async (request) => {
     validateQuery(request, emptyQuerySchema);
     const { auth, database } = getServices();
-    const user = requireUser(request, auth);
+    const user = requireShopper(request, auth);
     const cart = await getOrCreateCart(database, user.id);
     const items = await listCartItems(database, cart.id);
     return {

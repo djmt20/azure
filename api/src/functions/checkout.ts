@@ -5,7 +5,7 @@ import { checkoutSchema, emptyQuerySchema } from '../../../shared/schemas/valida
 import type { Currency } from '../../../shared/currency.js';
 import type { CartItem, Product, Seller, ShippingAddress } from '../../../shared/types/entities.js';
 import { NotFoundError, PaymentRequiredError, ValidationError } from '../errors/errorTypes.js';
-import { requireUser } from '../middleware/authenticate.js';
+import { requireShopper } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { validateBody, validateQuery } from '../middleware/validateRequest.js';
 import { SHIPPING_RULE, shippingBySeller, toCents } from '../services/payouts.js';
@@ -56,7 +56,7 @@ app.http('createCheckoutSession', {
     validateQuery(request, emptyQuerySchema);
     const input = await validateBody(request, checkoutSchema);
     const { auth, database } = getServices();
-    const user = requireUser(request, auth);
+    const user = requireShopper(request, auth);
     const cart = await database.findById<{ id: string; userId: string }>('carts', input.cartId);
     if (!cart || cart.userId !== user.id) throw new NotFoundError('Cart', input.cartId);
 

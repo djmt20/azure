@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { addCartItemSchema, emptyQuerySchema } from '../../../shared/schemas/validation.js';
 import type { CartItem, Product } from '../../../shared/types/entities.js';
 import { NotFoundError } from '../errors/errorTypes.js';
-import { requireUser } from '../middleware/authenticate.js';
+import { requireShopper } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { validateBody, validateQuery } from '../middleware/validateRequest.js';
 import { getOrCreateCart, listCartItems } from '../services/marketplace.js';
@@ -18,7 +18,7 @@ app.http('addCartItem', {
     validateQuery(request, emptyQuerySchema);
     const input = await validateBody(request, addCartItemSchema);
     const { auth, database } = getServices();
-    const user = requireUser(request, auth);
+    const user = requireShopper(request, auth);
     const product = await database.findById<Product>('products', input.productId);
     if (!product || !product.isActive) throw new NotFoundError('Product', input.productId);
     const { variantId } = await resolveLine(database, product, input.variantId);

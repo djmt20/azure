@@ -31,8 +31,9 @@ export function Layout({ user, onLogout }: LayoutProps) {
   // pages refreshes the count, which also clears it once a payment empties the cart.
   const loadsOwnCart = location.pathname === '/cart' || location.pathname === '/checkout';
   useEffect(() => {
-    if (signedIn && !loadsOwnCart) void api.getCart().catch(() => undefined);
-  }, [signedIn, loadsOwnCart, location.pathname]);
+    // Admin accounts have no cart.
+    if (signedIn && user.role !== 'admin' && !loadsOwnCart) void api.getCart().catch(() => undefined);
+  }, [signedIn, user?.role, loadsOwnCart, location.pathname]);
   const isAuthPage = ['/login', '/create-account', '/forgot-password', '/reset-password'].includes(location.pathname);
 
   if (isAuthPage) return <Outlet />;

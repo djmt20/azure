@@ -1,6 +1,7 @@
 import { Badge, Button, Card, CardPreview, Text } from '@fluentui/react-components';
 import { AddRegular } from '@fluentui/react-icons';
 import { Link } from 'react-router-dom';
+import { api } from '../api/index';
 import type { Product } from '../api/types';
 import { useI18n } from '../i18n';
 import { priceRange } from '../variants';
@@ -34,7 +35,8 @@ export function ProductCard({ product, onAdd }: ProductCardProps) {
         </div>
         <div className="product-card-bottom">
           <Badge appearance="tint" color={inStock ? 'success' : 'warning'}>{inStock ? t.readyToShip : t.outOfStock}</Badge>
-          {inStock && (product.variants.length
+          {/* Admin accounts cannot shop, so they get no add button. */}
+          {inStock && api.getCurrentUser()?.role !== 'admin' && (product.variants.length
             // A product with variants needs a choice first, which its page offers.
             ? <Link className="product-card-choose" to={`/products/${product.slug}`} aria-label={t.product.choose(product.name)}><AddRegular /></Link>
             : <Button appearance="subtle" icon={<AddRegular />} aria-label={t.discover.add(product.name)} onClick={() => onAdd(product)} />)}
