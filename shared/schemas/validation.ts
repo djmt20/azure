@@ -30,8 +30,12 @@ export const passwordResetSchema = z.object({
   password: registerSchema.shape.password,
 }).strict();
 
+const contactNameSchema = z.string().trim().max(100);
+
 export const createSellerSchema = z.object({
   displayName: z.string().trim().min(1).max(100),
+  /** The person to contact about the storefront. */
+  contactName: contactNameSchema.min(1),
   bio: z.string().trim().max(2000).default(''),
   storefrontSlug: slugSchema,
 }).strict();
@@ -130,6 +134,8 @@ export const checkoutSchema = z.object({
 export const sellerFeeSchema = z.object({
   feePercent: z.number().min(0).max(99.99).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, 'Use at most two decimal places').nullable(),
 }).strict();
+/** Empty clears it. */
+export const sellerContactSchema = z.object({ contactName: contactNameSchema }).strict();
 export const sellerIdParamsSchema = z.object({ id: z.string().uuid() });
 
 export const sellerCurrencySchema = z.object({ currency: z.enum(CURRENCIES) }).strict();

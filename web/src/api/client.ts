@@ -364,6 +364,24 @@ export const liveClient = {
     return response.seller.currency;
   },
 
+  /** Sets the person to contact about the seller's own storefront; empty clears it. */
+  async saveSellerContact(contactName: string): Promise<string | null> {
+    const response = await request<{ seller: { contactName: string | null } }>('/seller/contact', {
+      method: 'PUT',
+      body: JSON.stringify({ contactName }),
+    });
+    return response.seller.contactName;
+  },
+
+  /** An admin sets the person to contact about any storefront; empty clears it. */
+  async saveAdminSellerContact(sellerId: string, contactName: string): Promise<AdminSeller> {
+    const response = await request<{ seller: AdminSeller }>(`/manage/sellers/${encodeURIComponent(sellerId)}/contact`, {
+      method: 'PUT',
+      body: JSON.stringify({ contactName }),
+    });
+    return response.seller;
+  },
+
   async getSellerPaymentStatus(): Promise<SellerPaymentStatus> {
     return request<SellerPaymentStatus>('/seller/payments/status');
   },
@@ -424,6 +442,7 @@ export const liveClient = {
       }>;
       storefrontName: string;
       storefrontCurrency: Currency | null;
+      storefrontContactName: string | null;
     }>('/seller/orders?limit=100');
     const orders = response.items.map((order) => ({
       id: order.id,
@@ -438,6 +457,7 @@ export const liveClient = {
     return {
       storefront: response.storefrontName,
       currency: response.storefrontCurrency ?? undefined,
+      contactName: response.storefrontContactName,
       grossSales: addUpByCurrency(response.items.filter((order) => order.paymentStatus === 'paid')),
       openOrders: response.items.filter((order) => order.status === 'pending' || order.status === 'processing').length,
       orders,

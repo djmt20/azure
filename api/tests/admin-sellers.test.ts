@@ -42,8 +42,8 @@ describe('admin seller list', () => {
       defaultFeeRate: 0.1,
       total: 2,
       items: [
-        { id: 's2', name: 'Ben Weaver', email: 'ben@example.test', storefront: 'Loom & Thread', storefrontSlug: 'loom-thread', feeRate: null, createdAt: '2026-12-20T00:00:00.000Z' },
-        { id: 's1', name: 'Ada Potter', email: 'ada@example.test', storefront: 'Clay Corner', storefrontSlug: 'clay-corner', feeRate: null, createdAt: '2026-12-01T00:00:00.000Z' },
+        { id: 's2', name: 'Ben Weaver', contactName: null, email: 'ben@example.test', storefront: 'Loom & Thread', storefrontSlug: 'loom-thread', feeRate: null, createdAt: '2026-12-20T00:00:00.000Z' },
+        { id: 's1', name: 'Ada Potter', contactName: null, email: 'ada@example.test', storefront: 'Clay Corner', storefrontSlug: 'clay-corner', feeRate: null, createdAt: '2026-12-01T00:00:00.000Z' },
       ],
     });
     expect(JSON.stringify(response.jsonBody)).not.toContain('passwordHash');
@@ -101,6 +101,41 @@ describe('admin seller list', () => {
 
     it('says so for a seller that does not exist', async () => {
       expect((await save('00000000-0000-4000-8000-000000000099', { feePercent: 1 })).status).toBe(404);
+    });
+  });
+
+  describe('contact name', () => {
+    const save = (id: string, body: unknown) => mocks.handlers.get('saveAdminSellerContact')!({
+      method: 'PUT', url: `http://localhost/api/manage/sellers/${id}/contact`, query: new URLSearchParams(), params: { id }, headers: new Headers(), json: async () => body,
+    }, { invocationId: 'test' });
+    const s1 = '00000000-0000-4000-8000-000000000001';
+
+    beforeEach(async () => {
+      await database.create('sellers', { id: s1, userId: 'u1', displayName: 'Contact Studio', storefrontSlug: 'contact-studio', currency: 'usd', createdAt: '2026-12-22T00:00:00.000Z' });
+    });
+
+    it('saves it trimmed, lists it, and clears it when empty', async () => {
+      const response = await save(s1, { contactName: '  Ana Ruiz ' });
+      expect(response.status).toBe(200);
+      expect(response.jsonBody.seller).toMatchObject({ id: s1, storefront: 'Contact Studio', contactName: 'Ana Ruiz', email: 'ada@example.test' });
+      expect((await list()).jsonBody.items.find((item: any) => item.id === s1).contactName).toBe('Ana Ruiz');
+      expect((await save(s1, { contactName: '' })).jsonBody.seller.contactName).toBeNull();
+      expect((await database.findById<any>('sellers', s1)).contactName).toBeNull();
+    });
+
+    it.each([['a name over 100 characters', { contactName: 'x'.repeat(101) }], ['no name at all', {}], ['a number', { contactName: 7 }]])('refuses %s', async (_, body) => {
+      expect((await save(s1, body)).status).toBe(422);
+      expect((await database.findById<any>('sellers', s1)).contactName).toBeUndefined();
+    });
+
+    it('lets only an admin change someone else\'s', async () => {
+      mocks.role.current = 'seller';
+      expect((await save(s1, { contactName: 'Mallory' })).status).toBe(403);
+      expect((await database.findById<any>('sellers', s1)).contactName).toBeUndefined();
+    });
+
+    it('says so for a seller that does not exist', async () => {
+      expect((await save('00000000-0000-4000-8000-000000000099', { contactName: 'Ana' })).status).toBe(404);
     });
   });
 

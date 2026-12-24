@@ -26,6 +26,8 @@ const openApiDocument = {
       put: { summary: 'Set cart item quantity', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Cart updated' }, '404': { description: 'Cart item not found' }, '422': { description: 'Quantity exceeds available inventory' } } },
       delete: { summary: 'Remove product from cart', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Cart updated' } } },
     },
+    '/manage/sellers/{id}/contact': { put: { summary: 'Set the person to contact about a storefront; empty clears it (admins only)', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Contact name saved' }, '403': { description: 'Admins only' }, '404': { description: 'Seller not found' } } } },
+    '/seller/contact': { put: { summary: 'Set the person to contact about the seller\'s storefront; empty clears it', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Contact name saved' }, '403': { description: 'Seller profile required' } } } },
     '/seller/currency': { put: { summary: 'Set the currency of the seller\'s prices (usd or cad)', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Currency saved' }, '403': { description: 'Seller profile required' } } } },
     '/checkout': { post: { summary: 'Complete checkout; a cart in two currencies pays one at a time, named by currency', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Order created' }, '402': { description: 'Payment unavailable or declined' } } } },
     '/orders': { get: { summary: 'List shopper orders', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Order list' } } } },

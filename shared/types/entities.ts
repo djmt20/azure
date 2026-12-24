@@ -47,6 +47,8 @@ export interface Seller {
   id: string;
   userId: string;
   displayName: string;
+  /** The person to contact about the storefront. Empty for sellers who set up before it was asked for. */
+  contactName?: string | null;
   bio: string;
   storefrontSlug: string;
   stripeAccountId?: string;

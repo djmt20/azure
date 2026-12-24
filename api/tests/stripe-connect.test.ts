@@ -184,6 +184,15 @@ describe('Stripe Connect integration', () => {
     expect(response.jsonBody.product.description).toBe('');
   });
 
+  it('lets a seller set the person to contact about their storefront, and shows it on their dashboard', async () => {
+    const saved = await invoke('saveSellerContact', { contactName: ' Ana Ruiz ' });
+    expect(saved.status).toBe(200);
+    expect(saved.jsonBody.seller).toMatchObject({ id: sellerId, contactName: 'Ana Ruiz' });
+    const dashboard = await mocks.handlers.get('listSellerOrders')!({ ...request(), method: 'GET', query: new URLSearchParams({ limit: '100' }) }, { invocationId: 'test' });
+    expect(dashboard.jsonBody.storefrontContactName).toBe('Ana Ruiz');
+    expect((await invoke('saveSellerContact', { contactName: '' })).jsonBody.seller.contactName).toBeNull();
+  });
+
   describe('admin accounts', () => {
     const adminId = '00000000-0000-4000-8000-0000000000ad';
     beforeEach(async () => {
