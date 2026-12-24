@@ -135,6 +135,7 @@ paths:
       summary: Create or update the authenticated user's seller profile
       responses:
         '201': { description: Seller profile created }
+        '403': { description: A new seller must confirm their email address first }
         '200': { description: Seller profile updated }
   /products:
     get:
@@ -222,6 +223,40 @@ paths:
       summary: List the authenticated shopper's orders
       responses:
         '200': { description: Shopper order list }
+  /seller/email-verification:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Whether the account's email address is confirmed; a new seller needs it before POST /sellers
+      responses:
+        '200': { description: 'The address and whether it is confirmed' }
+        '403': { description: Admin accounts have no store }
+  /seller/email-verification/send:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Email a 6-digit code to the account's address; it works for 15 minutes, and earlier codes stop working
+      responses:
+        '200': { description: Already confirmed; nothing sent }
+        '202': { description: Code sent }
+        '403': { description: Admin accounts have no store }
+        '429': { description: More than five codes in an hour }
+  /seller/email-verification/confirm:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Confirm the account's email address with the latest code; five wrong tries end a code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200': { description: Address confirmed }
+        '400': { description: Wrong, expired or used code, or too many wrong tries }
+        '403': { description: Admin accounts have no store }
+        '422': { description: Not six digits }
   /seller/contact:
     put:
       security: [{ bearerAuth: [] }]

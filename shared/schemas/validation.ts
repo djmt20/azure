@@ -25,6 +25,11 @@ export const passwordResetRequestSchema = z.object({
 }).strict();
 
 /** The code from the emailed link, and the new password, which follows the same rule as a new account's. */
+/** The 6-digit code emailed to confirm an address. */
+export const emailCodeSchema = z.object({
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+}).strict();
+
 export const passwordResetSchema = z.object({
   token: z.string().min(20).max(200),
   password: registerSchema.shape.password,

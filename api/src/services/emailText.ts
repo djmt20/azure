@@ -85,6 +85,8 @@ export interface EmailWording {
   refundDeclined(order: OrderSummary): EmailText;
   stuckPayouts(payouts: StuckPayout[], link: string): EmailText;
   passwordReset(link: string, minutes: number): EmailText;
+  /** The 6-digit code that confirms an email address, typed in while setting up a store. */
+  emailCode(code: string, minutes: number): EmailText;
 }
 
 const reference = ({ id }: OrderSummary) => id.slice(0, 8);
@@ -108,6 +110,10 @@ const en: EmailWording = {
   passwordReset: (link, minutes) => ({
     subject: 'Reset your Hearth & Hand password',
     text: `Someone asked to reset the password for your Hearth & Hand account. To choose a new one, open this link within ${minutes} minutes:\n\n${link}\n\nThe link works once. If you didn’t ask, you can ignore this email: your password stays the same.\n`,
+  }),
+  emailCode: (code, minutes) => ({
+    subject: `Your Hearth & Hand code: ${code}`,
+    text: `To confirm this email address for your Hearth & Hand store, enter this code within ${minutes} minutes:\n\n${code}\n\nIf you didn’t ask for it, you can ignore this email.\n`,
   }),
   refundRequested: (order, seller = 'A seller') => ({
     subject: `Refund request for order ${reference(order)}`,
@@ -165,6 +171,10 @@ const fr: EmailWording = {
   passwordReset: (link, minutes) => ({
     subject: 'Réinitialiser votre mot de passe Hearth & Hand',
     text: `Quelqu’un a demandé à réinitialiser le mot de passe de votre compte Hearth & Hand. Pour en choisir un nouveau, ouvrez ce lien d’ici ${minutes}\u00a0minutes\u00a0:\n\n${link}\n\nLe lien ne fonctionne qu’une fois. Si vous n’avez rien demandé, ignorez ce courriel\u00a0: votre mot de passe reste le même.\n`,
+  }),
+  emailCode: (code, minutes) => ({
+    subject: `Votre code Hearth & Hand\u00a0: ${code}`,
+    text: `Pour confirmer cette adresse courriel pour votre boutique Hearth & Hand, entrez ce code d’ici ${minutes}\u00a0minutes\u00a0:\n\n${code}\n\nSi vous n’avez rien demandé, ignorez ce courriel.\n`,
   }),
   refundRequested: (order, seller = 'Un vendeur') => ({
     subject: `Demande de remboursement pour la commande ${reference(order)}`,

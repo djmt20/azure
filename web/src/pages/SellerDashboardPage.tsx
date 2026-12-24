@@ -17,6 +17,7 @@ import { useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
 import { percentOf, SellerFeeField } from '../components/SellerFeeField';
 import { ContactNameField } from '../components/ContactNameField';
+import { EmailCodeStep } from '../components/EmailCodeStep';
 import { deliveryCountries } from '../regions';
 
 type DashboardView = 'overview' | 'listings' | 'orders' | 'sellers';
@@ -81,6 +82,8 @@ export function SellerDashboardPage() {
   const [notice, setNotice] = useState('');
   const [savingCurrency, setSavingCurrency] = useState(false);
   const [profileMissing, setProfileMissing] = useState(false);
+  /** A new seller confirms their email address with an emailed code before the setup form. */
+  const [emailConfirmed, setEmailConfirmed] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [storefrontSlugTouched, setStorefrontSlugTouched] = useState(false);
   const [sellerForm, setSellerForm] = useState<CreateSellerInput>({
@@ -361,6 +364,8 @@ export function SellerDashboardPage() {
     if (profileMissing) {
       return <main className="seller-onboarding-shell"><section className="seller-onboarding">
         <span className="eyebrow">{t.seller.setupEyebrow}</span><h1>{t.seller.setupTitle}</h1><p>{t.seller.setupText}</p>
+        {!emailConfirmed ? <EmailCodeStep onVerified={() => setEmailConfirmed(true)} /> : <>
+        <p role="status" className="seller-success">{t.seller.codeConfirmed}</p>
         <form className="seller-profile-form" onSubmit={createSellerProfile}>
           <label>{t.seller.storeName}<input required maxLength={100} value={sellerForm.displayName} onChange={(event) => { const displayName = event.target.value; setSellerForm((current) => ({ ...current, displayName, storefrontSlug: storefrontSlugTouched ? current.storefrontSlug : slugify(displayName) })); }} /></label>
           <label>{t.seller.contactName}<input required maxLength={100} autoComplete="name" value={sellerForm.contactName} aria-describedby="contact-name-help" onChange={(event) => setSellerForm({ ...sellerForm, contactName: event.target.value })} /><small id="contact-name-help" className="seller-field-help">{t.seller.contactNameHelp}</small></label>
@@ -368,7 +373,7 @@ export function SellerDashboardPage() {
           <label>{t.seller.about}<textarea maxLength={2000} rows={4} value={sellerForm.bio} onChange={(event) => setSellerForm({ ...sellerForm, bio: event.target.value })} /></label>
           {error && <p role="alert" className="form-error">{error}</p>}
           <Button appearance="primary" type="submit" disabled={profileSaving}>{profileSaving ? t.seller.creatingProfile : t.seller.createProfile}</Button>
-        </form>
+        </form></>}
       </section></main>;
     }
     return <main className="page-shell">{error ? <p role="alert">{error}</p> : <PageLoading label={openingStripe ? t.seller.openingStripe : t.seller.loading} />}</main>;
