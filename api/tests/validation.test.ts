@@ -10,8 +10,12 @@ describe('shared request schemas', () => {
     }).email).toBe('shopper@example.test');
     expect(createSellerSchema.parse({
       displayName: 'Maker',
+      contactName: 'Ana Ruiz',
       storefrontSlug: 'north-shore',
     }).bio).toBe('');
+    // Sellers give the person to contact when they set up their store.
+    expect(createSellerSchema.safeParse({ displayName: 'Maker', storefrontSlug: 'north-shore' }).success).toBe(false);
+    expect(createSellerSchema.safeParse({ displayName: 'Maker', contactName: '   ', storefrontSlug: 'north-shore' }).success).toBe(false);
   });
 
   it('rejects weak passwords and bounds product pagination', () => {

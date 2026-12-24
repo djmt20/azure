@@ -44,6 +44,8 @@ export interface AdminSeller {
   email: string;
   storefront: string;
   storefrontSlug: string;
+  /** The person to contact about the storefront; null when no one has given it. */
+  contactName: string | null;
   /** The share of their product sales the marketplace keeps, such as 0.085. Null means the default. */
   feeRate: number | null;
   createdAt: string;
@@ -116,6 +118,8 @@ export interface SellerDashboardData {
   storefront: string;
   /** The seller's own currency; an admin, who sees every seller, has none. */
   currency?: Currency;
+  /** The person to contact about the storefront; null when no one has given it. */
+  contactName?: string | null;
   /** Paid orders, added up in each currency they were paid in. */
   grossSales: Array<{ currency: Currency; amount: number }>;
   openOrders: number;
@@ -148,6 +152,8 @@ export interface CreateAccountInput extends Credentials {
 
 export interface CreateSellerInput {
   displayName: string;
+  /** The person to contact about the storefront. */
+  contactName: string;
   bio?: string;
   storefrontSlug: string;
 }

@@ -16,6 +16,7 @@ import type { AdminSeller, CreateSellerInput, Currency, Product, SellerDashboard
 import { useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
 import { percentOf, SellerFeeField } from '../components/SellerFeeField';
+import { ContactNameField } from '../components/ContactNameField';
 import { deliveryCountries } from '../regions';
 
 type DashboardView = 'overview' | 'listings' | 'orders' | 'sellers';
@@ -84,6 +85,7 @@ export function SellerDashboardPage() {
   const [storefrontSlugTouched, setStorefrontSlugTouched] = useState(false);
   const [sellerForm, setSellerForm] = useState<CreateSellerInput>({
     displayName: '',
+    contactName: '',
     bio: '',
     storefrontSlug: '',
   });
@@ -361,6 +363,7 @@ export function SellerDashboardPage() {
         <span className="eyebrow">{t.seller.setupEyebrow}</span><h1>{t.seller.setupTitle}</h1><p>{t.seller.setupText}</p>
         <form className="seller-profile-form" onSubmit={createSellerProfile}>
           <label>{t.seller.storeName}<input required maxLength={100} value={sellerForm.displayName} onChange={(event) => { const displayName = event.target.value; setSellerForm((current) => ({ ...current, displayName, storefrontSlug: storefrontSlugTouched ? current.storefrontSlug : slugify(displayName) })); }} /></label>
+          <label>{t.seller.contactName}<input required maxLength={100} autoComplete="name" value={sellerForm.contactName} aria-describedby="contact-name-help" onChange={(event) => setSellerForm({ ...sellerForm, contactName: event.target.value })} /><small id="contact-name-help" className="seller-field-help">{t.seller.contactNameHelp}</small></label>
           <label>{t.seller.storeUrl}<input required minLength={2} maxLength={80} value={sellerForm.storefrontSlug} aria-describedby="storefront-url-help" onChange={(event) => { setStorefrontSlugTouched(true); setSellerForm({ ...sellerForm, storefrontSlug: slugify(event.target.value) }); }} /><small id="storefront-url-help" className="seller-field-help">{t.seller.slugHelp}</small></label>
           <label>{t.seller.about}<textarea maxLength={2000} rows={4} value={sellerForm.bio} onChange={(event) => setSellerForm({ ...sellerForm, bio: event.target.value })} /></label>
           {error && <p role="alert" className="form-error">{error}</p>}
@@ -436,7 +439,7 @@ export function SellerDashboardPage() {
             )}
 
             <div className="section-heading dashboard-orders-heading">
-              <div><span className="eyebrow">{t.seller.fromStorefront}</span><h2 id="listings-heading">{t.seller.yourListings}</h2><p className="seller-listings-hint">{t.seller.listingsHint}</p>{!isAdmin && <div className="seller-currency"><label htmlFor="seller-currency">{t.seller.currency}</label><select id="seller-currency" value={currency} disabled={savingCurrency} aria-describedby="seller-currency-help" onChange={(event) => void changeCurrency(event.target.value as Currency)}>{(['usd', 'cad'] as const).map((code) => <option key={code} value={code}>{t.currencyName[code]}</option>)}</select><small id="seller-currency-help">{t.seller.currencyHelp}</small></div>}</div>
+              <div><span className="eyebrow">{t.seller.fromStorefront}</span><h2 id="listings-heading">{t.seller.yourListings}</h2><p className="seller-listings-hint">{t.seller.listingsHint}</p>{!isAdmin && <div className="seller-currency"><label htmlFor="seller-currency">{t.seller.currency}</label><select id="seller-currency" value={currency} disabled={savingCurrency} aria-describedby="seller-currency-help" onChange={(event) => void changeCurrency(event.target.value as Currency)}>{(['usd', 'cad'] as const).map((code) => <option key={code} value={code}>{t.currencyName[code]}</option>)}</select><small id="seller-currency-help">{t.seller.currencyHelp}</small></div>}{!isAdmin && <div className="seller-contact"><ContactNameField id="own" value={dashboard.contactName ?? null} label={t.seller.contactName} visibleLabel help={t.seller.contactNameHelp} save={(name) => api.saveSellerContact(name)} /></div>}</div>
               <Text className="muted">{t.seller.productCount(products.length)}</Text>
             </div>
             <div className="table-scroll"><table role="table" className="data-table seller-products-table">
@@ -472,14 +475,16 @@ export function SellerDashboardPage() {
             </div>
             {!sellers ? !error && <PageLoading label={t.seller.loadingSellers} /> : (
               <div className="table-scroll"><table role="table" className="data-table seller-products-table">
-                <thead role="rowgroup"><tr role="row"><th role="columnheader">{t.seller.sellerName}</th><th role="columnheader">{t.seller.sellerEmail}</th><th role="columnheader">{t.seller.fee}</th></tr></thead>
+                <thead role="rowgroup"><tr role="row"><th role="columnheader">{t.seller.storefront}</th><th role="columnheader">{t.seller.contactName}</th><th role="columnheader">{t.seller.sellerEmail}</th><th role="columnheader">{t.seller.fee}</th></tr></thead>
                 <tbody role="rowgroup">
                   {sellers.map((seller) => <tr role="row" key={seller.id}>
-                    <td role="cell"><div className="admin-seller-name"><strong>{seller.name || '—'}</strong><small>{seller.storefront}</small></div></td>
+                    {/* The account's own name, when it says more than the storefront and email already do. */}
+                    <td role="cell"><div className="admin-seller-name"><strong>{seller.storefront}</strong>{seller.name && seller.name !== seller.storefront && seller.name !== seller.email && <small>{seller.name}</small>}</div></td>
+                    <td role="cell" data-label={t.seller.contactName}><ContactNameField id={seller.id} value={seller.contactName} label={t.seller.contactFor(seller.storefront)} save={async (name) => { const next = await api.saveAdminSellerContact(seller.id, name); setSellers((list) => list?.map((item) => (item.id === next.id ? next : item))); return next.contactName; }} /></td>
                     <td role="cell" className="admin-seller-email" data-label={t.seller.sellerEmail}>{seller.email ? <a href={`mailto:${seller.email}`}>{seller.email}</a> : '—'}</td>
                     <td role="cell" data-label={t.seller.fee}><SellerFeeField seller={seller} defaultRate={defaultFeeRate} onSaved={(next) => setSellers((list) => list?.map((item) => (item.id === next.id ? next : item)))} /></td>
                   </tr>)}
-                  {sellers.length === 0 && <tr role="row"><td role="cell" colSpan={3} className="no-orders">{t.seller.noSellers}</td></tr>}
+                  {sellers.length === 0 && <tr role="row"><td role="cell" colSpan={4} className="no-orders">{t.seller.noSellers}</td></tr>}
                 </tbody>
               </table></div>
             )}

@@ -37,7 +37,7 @@ app.http('listSellerOrders', {
     return {
       status: 200,
       // An admin sees every seller, so has no currency of their own.
-      jsonBody: { items: detailedOrders, total: orders.length, storefrontName: seller?.displayName ?? 'All sellers', storefrontCurrency: seller?.currency ?? null },
+      jsonBody: { items: detailedOrders, total: orders.length, storefrontName: seller?.displayName ?? 'All sellers', storefrontCurrency: seller?.currency ?? null, storefrontContactName: seller?.contactName ?? null },
     };
   }),
 });

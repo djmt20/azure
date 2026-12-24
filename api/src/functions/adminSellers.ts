@@ -1,5 +1,5 @@
 import { app } from '@azure/functions';
-import { emptyQuerySchema, sellerFeeSchema, sellerIdParamsSchema } from '../../../shared/schemas/validation.js';
+import { emptyQuerySchema, sellerContactSchema, sellerFeeSchema, sellerIdParamsSchema } from '../../../shared/schemas/validation.js';
 import type { Seller, User } from '../../../shared/types/entities.js';
 import { requireUser } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
@@ -11,6 +11,7 @@ import { getServices } from '../services/registry.js';
 const describe = (seller: Seller, owner: User | undefined) => ({
   id: seller.id,
   name: owner?.displayName ?? '',
+  contactName: seller.contactName ?? null,
   email: owner?.email ?? '',
   storefront: seller.displayName,
   storefrontSlug: seller.storefrontSlug,
@@ -56,5 +57,24 @@ app.http('saveSellerFee', {
     const saved = await database.update<Seller>('sellers', id, { feeRate });
     const owner = await database.findById<User>('users', seller.userId);
     return { status: 200, jsonBody: { seller: describe(saved!, owner ?? undefined), defaultFeeRate: getPlatformFeeRate() } };
+  }),
+});
+
+/** Sets the person to contact about a storefront; empty clears it. For admins only. */
+app.http('saveAdminSellerContact', {
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  route: 'manage/sellers/{id}/contact',
+  handler: httpHandler(async (request) => {
+    validateQuery(request, emptyQuerySchema);
+    const { auth, database } = getServices();
+    requireUser(request, auth, ['admin']);
+    const { id } = validateParams(request.params, sellerIdParamsSchema);
+    const { contactName } = await validateBody(request, sellerContactSchema);
+    const seller = await database.findById<Seller>('sellers', id);
+    if (!seller) throw new NotFoundError('Seller', id);
+    const saved = await database.update<Seller>('sellers', id, { contactName: contactName || null });
+    const owner = await database.findById<User>('users', seller.userId);
+    return { status: 200, jsonBody: { seller: describe(saved!, owner ?? undefined) } };
   }),
 });

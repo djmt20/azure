@@ -108,6 +108,27 @@ paths:
         '403': { description: Admins only }
         '404': { description: Seller not found }
         '422': { description: Not a percentage from 0 to 99.99 with at most two decimals }
+  /manage/sellers/{id}/contact:
+    put:
+      summary: Set the person to contact about a storefront; empty clears it (admins only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contactName]
+              properties:
+                contactName: { type: string, maxLength: 100 }
+      responses:
+        '200': { description: Contact name saved }
+        '401': { description: Authentication required }
+        '403': { description: Admins only }
+        '404': { description: Seller not found }
+        '422': { description: Longer than 100 characters }
   /sellers:
     post:
       security: [{ bearerAuth: [] }]
@@ -201,6 +222,23 @@ paths:
       summary: List the authenticated shopper's orders
       responses:
         '200': { description: Shopper order list }
+  /seller/contact:
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Set the person to contact about the seller's storefront; empty clears it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contactName]
+              properties:
+                contactName: { type: string, maxLength: 100 }
+      responses:
+        '200': { description: Contact name saved }
+        '403': { description: Seller profile required }
+        '422': { description: Longer than 100 characters }
   /seller/currency:
     put:
       security: [{ bearerAuth: [] }]
