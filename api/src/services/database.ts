@@ -1,7 +1,6 @@
 import { Pool, type PoolClient, type PoolConfig } from 'pg';
 import { DefaultAzureCredential } from '@azure/identity';
 import type { QueryResultRow } from 'pg';
-import { getLogger } from '../logger.js';
 
 export interface QueryOptions {
   limit?: number;
@@ -261,28 +260,7 @@ export function createPostgresDatabase(): IDatabaseService {
       connectionTimeoutMillis: 5000,
     };
   }
-  const primary = new PostgresDatabaseService(new Pool(poolConfig));
-  if (!development) return primary;
-
-  const fallback = new InMemoryDatabaseService();
-  const logger = getLogger('database');
-  const invoke = async <T>(operation: () => Promise<T>, localFallback: () => Promise<T>): Promise<T> => {
-    try {
-      return await operation();
-    } catch (error) {
-      logger.warn({ err: error }, 'Local PostgreSQL unavailable; using in-memory database');
-      return localFallback();
-    }
-  };
-  return {
-    findAll: (collection, options) => invoke(() => primary.findAll(collection, options), () => fallback.findAll(collection, options)),
-    findById: (collection, id) => invoke(() => primary.findById(collection, id), () => fallback.findById(collection, id)),
-    findOne: (collection, filter) => invoke(() => primary.findOne(collection, filter), () => fallback.findOne(collection, filter)),
-    create: (collection, data) => invoke(() => primary.create(collection, data), () => fallback.create(collection, data)),
-    update: (collection, id, data) => invoke(() => primary.update(collection, id, data), () => fallback.update(collection, id, data)),
-    delete: (collection, id) => invoke(() => primary.delete(collection, id), () => fallback.delete(collection, id)),
-    count: (collection, filter) => invoke(() => primary.count(collection, filter), () => fallback.count(collection, filter)),
-    healthCheck: () => primary.healthCheck(),
-    transaction: (fn) => invoke(() => primary.transaction(fn), () => fallback.transaction(fn)),
-  };
+  // Locally too, every database error reaches the caller as it is. There used to be a quiet in-memory stand-in
+  // here, which hid real errors, such as a refused cart, behind a success that kept nothing.
+  return new PostgresDatabaseService(new Pool(poolConfig));
 }
