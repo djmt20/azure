@@ -5,6 +5,7 @@ import { api } from './api/index';
 import type { MarketplaceUser, Product } from './api/types';
 import { useI18n } from './i18n';
 import { Layout } from './components/Layout';
+import { ScrollToTop } from './components/ScrollToTop';
 import { AuthPages } from './pages/AuthPages';
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordResetPages';
 import { CartPage } from './pages/CartPage';
@@ -59,6 +60,7 @@ export default function App() {
   return (
     <>
       <Toaster toasterId={toasterId} position="top-end" />
+      <ScrollToTop />
       <Routes>
         <Route element={<Layout user={user} onLogout={logout} />}>
           <Route path="/" element={<DiscoverPage onAdd={(product) => void addToCart(product)} />} />
