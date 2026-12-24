@@ -20,6 +20,10 @@ export function CartPage() {
   const [updatingProductId, setUpdatingProductId] = useState<string | null>(null);
   const navigate = useNavigate();
   useEffect(() => {
+    if (api.getCurrentUser()?.role === 'admin') {
+      setError(t.adminCannotShop);
+      return;
+    }
     void api.getCart().then(setCart).catch((reason: unknown) => {
       setError(errorText(reason, t.cart.loadFailed));
     });

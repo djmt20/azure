@@ -184,6 +184,33 @@ describe('Stripe Connect integration', () => {
     expect(response.jsonBody.product.description).toBe('');
   });
 
+  describe('admin accounts', () => {
+    const adminId = '00000000-0000-4000-8000-0000000000ad';
+    beforeEach(async () => {
+      await database.create('products', { id: productId, sellerId, name: 'Bowl', description: 'Clay', price: 20, inventory: 5, isActive: true });
+      mocks.services.current.auth = { authenticate: () => ({ id: adminId, email: 'admin@example.test', role: 'admin' }) };
+    });
+
+    it.each([
+      ['getCart', {}, {}],
+      ['addCartItem', { productId, quantity: 1 }, {}],
+      ['updateCartItem', { quantity: 2 }, { productId }],
+      ['removeCartItem', {}, { productId }],
+      ['createCheckoutSession', { cartId, shippingAddress: { name: 'A', line1: '1 Main', city: 'Town', region: 'CA', postalCode: '90001', country: 'US' } }, {}],
+    ])('cannot shop: %s says so, and no cart is made', async (name, body, params) => {
+      const response = await invoke(name, body, {}, params);
+      expect(response.status).toBe(403);
+      expect(response.jsonBody.error.message).toBe('Admin accounts cannot buy. Sign in with a customer account to shop.');
+      expect(await database.findOne('carts', { userId: adminId })).toBeNull();
+      expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+    });
+
+    it('leaves shopping to customer and seller accounts', async () => {
+      mocks.services.current.auth = { authenticate: () => ({ id: userId, email: 'seller@example.test', role: 'seller' }) };
+      expect((await invoke('addCartItem', { productId, quantity: 1 })).status).toBe(200);
+    });
+  });
+
   describe('pictures', () => {
     const bowl = { name: 'Bowl', slug: 'bowl', category: 'Home', description: 'Clay', price: 12.5, inventory: 3 };
 

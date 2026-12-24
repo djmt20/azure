@@ -52,6 +52,11 @@ export function CheckoutPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (api.getCurrentUser()?.role === 'admin') {
+      setError(t.adminCannotShop);
+      setLoading(false);
+      return;
+    }
     // After a payment, the cart may still hold items in another currency, to pay for next.
     void api.getCart()
       .then(setCart)

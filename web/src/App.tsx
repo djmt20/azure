@@ -38,6 +38,10 @@ export default function App() {
       navigate('/login');
       return;
     }
+    if (user.role === 'admin') {
+      dispatchToast(<Toast><ToastTitle>{t.adminCannotShop}</ToastTitle></Toast>, { intent: 'error' });
+      return;
+    }
     try {
       await api.addToCart(product, quantity, variantId);
       dispatchToast(<Toast><ToastTitle>{t.toast.added(product.name)}</ToastTitle></Toast>, { intent: 'success', timeout: 2400 });

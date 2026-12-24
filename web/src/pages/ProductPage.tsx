@@ -84,7 +84,9 @@ export function ProductPage({ onAdd }: ProductPageProps) {
               </select>
             </div>
           </div>
-          {inStock
+          {inStock && api.getCurrentUser()?.role === 'admin'
+            ? <p className="admin-cannot-shop">{t.adminCannotShop}</p>
+            : inStock
             ? <Button appearance="primary" icon={<AddRegular />} onClick={() => onAdd(product, quantity, variant?.id)}>{t.product.add}</Button>
             : <p className="out-of-stock">{t.outOfStock}</p>}
           <p className="shipping-note">{t.product.shippingNote(wholeMoney(PER_SELLER, product.currency), wholeMoney(FREE_OVER, product.currency))}</p>

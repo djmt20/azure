@@ -26,6 +26,7 @@ export const fr: Messages = {
   removeItem: (name) => `Retirer ${name}`,
   readyToShip: 'Prêt à expédier',
   outOfStock: 'En rupture',
+  adminCannotShop: 'Les comptes administrateur ne peuvent pas acheter. Connectez-vous avec un compte client pour faire vos achats.',
 
   status: {
     Preparing: 'En préparation',

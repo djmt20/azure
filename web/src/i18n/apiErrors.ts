@@ -10,6 +10,7 @@ export const frenchApiErrors: Record<string, string> = {
   'Authentication required': 'Connectez-vous pour continuer.',
   'Invalid access token': 'Votre session n’est plus valide. Reconnectez-vous.',
   'Invalid or expired access token': 'Votre session a expiré. Reconnectez-vous.',
+  'Admin accounts cannot buy. Sign in with a customer account to shop.': 'Les comptes administrateur ne peuvent pas acheter. Connectez-vous avec un compte client pour faire vos achats.',
   'Insufficient permissions': 'Vous n’avez pas l’autorisation de faire cela.',
   'Request validation failed': 'Certains renseignements sont incorrects. Vérifiez-les et réessayez.',
   'An internal error occurred': 'Une erreur est survenue de notre côté. Réessayez dans un instant.',

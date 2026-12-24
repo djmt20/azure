@@ -1,6 +1,6 @@
 import { app } from '@azure/functions';
 import { z } from 'zod';
-import { requireUser } from '../middleware/authenticate.js';
+import { requireShopper } from '../middleware/authenticate.js';
 import { httpHandler } from '../middleware/httpHandler.js';
 import { validateParams, validateQuery } from '../middleware/validateRequest.js';
 import { getOrCreateCart, listCartItems } from '../services/marketplace.js';
@@ -17,7 +17,7 @@ app.http('removeCartItem', {
   handler: httpHandler(async (request) => {
     const { productId } = validateParams(request.params, productParamsSchema);
     const { auth, database } = getServices();
-    const user = requireUser(request, auth);
+    const user = requireShopper(request, auth);
     const cart = await getOrCreateCart(database, user.id);
     const { variantId = null } = validateQuery(request, lineQuerySchema);
     const item = await database.findOne<{ id: string }>('cartItems', { cartId: cart.id, productId, variantId });
