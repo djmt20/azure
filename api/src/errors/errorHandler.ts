@@ -5,6 +5,12 @@ import { getLogger } from '../logger.js';
 
 const logger = getLogger('errors');
 
+/**
+ * Only the local test site shows what went wrong. Anywhere else, visitors get a plain message, because database and
+ * Stripe errors can reveal how the marketplace is built; the details still go to the logs.
+ */
+const showDetails = () => process.env.AZURE_FUNCTIONS_ENVIRONMENT === 'Development';
+
 export function handleError(error: unknown, context: InvocationContext): HttpResponseInit {
   if (error instanceof AppError) {
     logger.warn({ err: error, code: error.code, invocationId: context.invocationId }, error.message);
@@ -41,7 +47,7 @@ export function handleError(error: unknown, context: InvocationContext): HttpRes
     jsonBody: {
       error: {
         code: 'INTERNAL_ERROR',
-        message: process.env.NODE_ENV === 'production' ? 'An internal error occurred' : err.message,
+        message: showDetails() ? err.message : 'An internal error occurred',
         details: null,
       },
     },
