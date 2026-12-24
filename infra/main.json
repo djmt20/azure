@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "17334283538106948773"
+      "templateHash": "9577168050228289587"
     }
   },
   "parameters": {
@@ -17,6 +17,17 @@
     "location": {
       "type": "string",
       "minLength": 1
+    },
+    "aiAccountName": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Existing Azure AI resource that translates product descriptions. Leave empty to go without."
+      }
+    },
+    "aiResourceGroup": {
+      "type": "string",
+      "defaultValue": "rg-marketplace-prod-5486"
     },
     "postgresLocation": {
       "type": "string",
@@ -57,13 +68,22 @@
       "type": "securestring",
       "defaultValue": ""
     },
+    "resourcePrefix": {
+      "type": "string",
+      "defaultValue": "marketplace-prod-5486",
+      "metadata": {
+        "description": "Names every resource: marketplace-prod-5486 is staging (its names predate production), marketplace-live-5486 is production."
+      }
+    },
     "publicAppUrl": {
       "type": "string",
-      "defaultValue": "https://red-sky-08a1aa01e.5.azurestaticapps.net"
+      "defaultValue": "",
+      "metadata": {
+        "description": "The site's public address, used in emails and Stripe return links. Empty means the Static Web App's own address."
+      }
     }
   },
   "variables": {
-    "resourcePrefix": "marketplace-prod-5486",
     "tags": {
       "app-onboard-skill": "true",
       "app-onboard-session-id": "[parameters('sessionId')]",
@@ -76,7 +96,7 @@
     {
       "type": "Microsoft.Resources/resourceGroups",
       "apiVersion": "2023-07-01",
-      "name": "[format('rg-{0}', variables('resourcePrefix'))]",
+      "name": "[format('rg-{0}', parameters('resourcePrefix'))]",
       "location": "[parameters('location')]",
       "tags": "[variables('tags')]"
     },
@@ -84,7 +104,7 @@
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "storage",
-      "resourceGroup": "[format('rg-{0}', variables('resourcePrefix'))]",
+      "resourceGroup": "[format('rg-{0}', parameters('resourcePrefix'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -188,14 +208,14 @@
         }
       },
       "dependsOn": [
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', variables('resourcePrefix')))]"
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', parameters('resourcePrefix')))]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "postgres",
-      "resourceGroup": "[format('rg-{0}', variables('resourcePrefix'))]",
+      "resourceGroup": "[format('rg-{0}', parameters('resourcePrefix'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -206,7 +226,7 @@
             "value": "[parameters('postgresLocation')]"
           },
           "resourcePrefix": {
-            "value": "[variables('resourcePrefix')]"
+            "value": "[parameters('resourcePrefix')]"
           },
           "tags": {
             "value": "[variables('tags')]"
@@ -359,14 +379,14 @@
         }
       },
       "dependsOn": [
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', variables('resourcePrefix')))]"
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', parameters('resourcePrefix')))]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "staticWebApp",
-      "resourceGroup": "[format('rg-{0}', variables('resourcePrefix'))]",
+      "resourceGroup": "[format('rg-{0}', parameters('resourcePrefix'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -377,7 +397,7 @@
             "value": "[parameters('staticWebAppLocation')]"
           },
           "resourcePrefix": {
-            "value": "[variables('resourcePrefix')]"
+            "value": "[parameters('resourcePrefix')]"
           },
           "tags": {
             "value": "[variables('tags')]"
@@ -443,14 +463,14 @@
         }
       },
       "dependsOn": [
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', variables('resourcePrefix')))]"
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', parameters('resourcePrefix')))]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "functionApp",
-      "resourceGroup": "[format('rg-{0}', variables('resourcePrefix'))]",
+      "resourceGroup": "[format('rg-{0}', parameters('resourcePrefix'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -461,22 +481,22 @@
             "value": "[parameters('location')]"
           },
           "resourcePrefix": {
-            "value": "[variables('resourcePrefix')]"
+            "value": "[parameters('resourcePrefix')]"
           },
           "tags": {
             "value": "[variables('tags')]"
           },
           "postgresHost": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'postgres'), '2025-04-01').outputs.host.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'postgres'), '2025-04-01').outputs.host.value]"
           },
           "postgresDb": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'postgres'), '2025-04-01').outputs.dbName.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'postgres'), '2025-04-01').outputs.dbName.value]"
           },
           "storageAccountName": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.accountName.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.accountName.value]"
           },
           "allowedOrigin": {
-            "value": "[format('https://{0}', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'staticWebApp'), '2025-04-01').outputs.endpoint.value)]"
+            "value": "[format('https://{0}', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'staticWebApp'), '2025-04-01').outputs.endpoint.value)]"
           },
           "deployerObjectId": {
             "value": "[parameters('deployerObjectId')]"
@@ -493,9 +513,7 @@
           "stripeWebhookSecret": {
             "value": "[parameters('stripeWebhookSecret')]"
           },
-          "publicAppUrl": {
-            "value": "[parameters('publicAppUrl')]"
-          }
+          "publicAppUrl": "[if(empty(parameters('publicAppUrl')), createObject('value', format('https://{0}', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'staticWebApp'), '2025-04-01').outputs.endpoint.value)), createObject('value', parameters('publicAppUrl')))]"
         },
         "template": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
@@ -807,17 +825,78 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'postgres')]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', variables('resourcePrefix')))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'staticWebApp')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'storage')]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'postgres')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', parameters('resourcePrefix')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'staticWebApp')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'storage')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "apiLink",
+      "resourceGroup": "[format('rg-{0}', parameters('resourcePrefix'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "staticWebAppName": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'staticWebApp'), '2025-04-01').outputs.name.value]"
+          },
+          "functionAppId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp'), '2025-04-01').outputs.id.value]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "2209335436237597691"
+            }
+          },
+          "parameters": {
+            "staticWebAppName": {
+              "type": "string"
+            },
+            "functionAppId": {
+              "type": "string"
+            },
+            "location": {
+              "type": "string"
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Web/staticSites/linkedBackends",
+              "apiVersion": "2023-12-01",
+              "name": "[format('{0}/{1}', parameters('staticWebAppName'), last(split(parameters('functionAppId'), '/')))]",
+              "properties": {
+                "backendResourceId": "[parameters('functionAppId')]",
+                "region": "[parameters('location')]"
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', parameters('resourcePrefix')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'staticWebApp')]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "logging",
-      "resourceGroup": "[format('rg-{0}', variables('resourcePrefix'))]",
+      "resourceGroup": "[format('rg-{0}', parameters('resourcePrefix'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -828,7 +907,7 @@
             "value": "[parameters('location')]"
           },
           "resourcePrefix": {
-            "value": "[variables('resourcePrefix')]"
+            "value": "[parameters('resourcePrefix')]"
           },
           "tags": {
             "value": "[variables('tags')]"
@@ -911,14 +990,14 @@
         }
       },
       "dependsOn": [
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', variables('resourcePrefix')))]"
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', parameters('resourcePrefix')))]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "rbac",
-      "resourceGroup": "[format('rg-{0}', variables('resourcePrefix'))]",
+      "resourceGroup": "[format('rg-{0}', parameters('resourcePrefix'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -926,10 +1005,10 @@
         "mode": "Incremental",
         "parameters": {
           "functionAppPrincipalId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp'), '2025-04-01').outputs.principalId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp'), '2025-04-01').outputs.principalId.value]"
           },
           "storageAccountId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.id.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.id.value]"
           }
         },
         "template": {
@@ -975,24 +1054,253 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp')]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', variables('resourcePrefix')))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'storage')]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', parameters('resourcePrefix')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'storage')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "email",
+      "resourceGroup": "[format('rg-{0}', parameters('resourcePrefix'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "resourcePrefix": {
+            "value": "[parameters('resourcePrefix')]"
+          },
+          "tags": {
+            "value": "[variables('tags')]"
+          },
+          "functionAppPrincipalId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp'), '2025-04-01').outputs.principalId.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "7293601565744784475"
+            }
+          },
+          "parameters": {
+            "resourcePrefix": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "object"
+            },
+            "functionAppPrincipalId": {
+              "type": "string"
+            },
+            "dataLocation": {
+              "type": "string",
+              "defaultValue": "United States",
+              "metadata": {
+                "description": "Where Azure keeps email data at rest"
+              }
+            }
+          },
+          "variables": {
+            "emailRoleId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '09976791-48a7-449e-bb21-39d1a415f350')]"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Communication/emailServices",
+              "apiVersion": "2023-04-01",
+              "name": "[format('email-{0}', parameters('resourcePrefix'))]",
+              "location": "global",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "dataLocation": "[parameters('dataLocation')]"
+              }
+            },
+            {
+              "type": "Microsoft.Communication/emailServices/domains",
+              "apiVersion": "2023-04-01",
+              "name": "[format('{0}/{1}', format('email-{0}', parameters('resourcePrefix')), 'AzureManagedDomain')]",
+              "location": "global",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "domainManagement": "AzureManaged",
+                "userEngagementTracking": "Disabled"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Communication/emailServices', format('email-{0}', parameters('resourcePrefix')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Communication/communicationServices",
+              "apiVersion": "2023-04-01",
+              "name": "[format('acs-{0}', parameters('resourcePrefix'))]",
+              "location": "global",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "dataLocation": "[parameters('dataLocation')]",
+                "linkedDomains": [
+                  "[resourceId('Microsoft.Communication/emailServices/domains', format('email-{0}', parameters('resourcePrefix')), 'AzureManagedDomain')]"
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Communication/emailServices/domains', format('email-{0}', parameters('resourcePrefix')), 'AzureManagedDomain')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Communication/communicationServices', format('acs-{0}', parameters('resourcePrefix')))]",
+              "name": "[guid(resourceId('Microsoft.Communication/communicationServices', format('acs-{0}', parameters('resourcePrefix'))), parameters('functionAppPrincipalId'), variables('emailRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[variables('emailRoleId')]",
+                "principalId": "[parameters('functionAppPrincipalId')]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Communication/communicationServices', format('acs-{0}', parameters('resourcePrefix')))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "endpoint": {
+              "type": "string",
+              "value": "[format('https://{0}', reference(resourceId('Microsoft.Communication/communicationServices', format('acs-{0}', parameters('resourcePrefix'))), '2023-04-01').hostName)]"
+            },
+            "from": {
+              "type": "string",
+              "value": "[format('DoNotReply@{0}', reference(resourceId('Microsoft.Communication/emailServices/domains', format('email-{0}', parameters('resourcePrefix')), 'AzureManagedDomain'), '2023-04-01').mailFromSenderDomain)]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-{0}', parameters('resourcePrefix')))]"
+      ]
+    },
+    {
+      "condition": "[not(empty(parameters('aiAccountName')))]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "translation",
+      "resourceGroup": "[parameters('aiResourceGroup')]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "accountName": {
+            "value": "[parameters('aiAccountName')]"
+          },
+          "functionAppPrincipalId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp'), '2025-04-01').outputs.principalId.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "16279142259881692988"
+            }
+          },
+          "parameters": {
+            "accountName": {
+              "type": "string",
+              "metadata": {
+                "description": "An existing Azure AI resource in this resource group"
+              }
+            },
+            "functionAppPrincipalId": {
+              "type": "string"
+            }
+          },
+          "variables": {
+            "modelUserRoleId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '5e0bd9bf-7b93-4f28-af87-19fc36ad61bd')]"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.CognitiveServices/accounts/deployments",
+              "apiVersion": "2024-10-01",
+              "name": "[format('{0}/{1}', parameters('accountName'), 'product-translation')]",
+              "sku": {
+                "name": "GlobalStandard",
+                "capacity": 20
+              },
+              "properties": {
+                "model": {
+                  "format": "OpenAI",
+                  "name": "gpt-4.1-mini",
+                  "version": "2025-04-14"
+                }
+              }
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('accountName'))]",
+              "name": "[guid(resourceId('Microsoft.CognitiveServices/accounts', parameters('accountName')), parameters('functionAppPrincipalId'), variables('modelUserRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[variables('modelUserRoleId')]",
+                "principalId": "[parameters('functionAppPrincipalId')]",
+                "principalType": "ServicePrincipal"
+              }
+            }
+          ],
+          "outputs": {
+            "endpoint": {
+              "type": "string",
+              "value": "[format('https://{0}.openai.azure.com', reference(resourceId('Microsoft.CognitiveServices/accounts', parameters('accountName')), '2024-10-01').customSubDomainName)]"
+            },
+            "deployment": {
+              "type": "string",
+              "value": "product-translation"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp')]"
       ]
     }
   ],
   "outputs": {
     "resourceGroupName": {
       "type": "string",
-      "value": "[format('rg-{0}', variables('resourcePrefix'))]"
+      "value": "[format('rg-{0}', parameters('resourcePrefix'))]"
     },
     "staticWebAppEndpoint": {
       "type": "string",
-      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'staticWebApp'), '2025-04-01').outputs.endpoint.value]"
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'staticWebApp'), '2025-04-01').outputs.endpoint.value]"
     },
     "functionAppEndpoint": {
       "type": "string",
-      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', variables('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp'), '2025-04-01').outputs.endpoint.value]"
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'functionApp'), '2025-04-01').outputs.endpoint.value]"
+    },
+    "emailEndpoint": {
+      "type": "string",
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'email'), '2025-04-01').outputs.endpoint.value]"
+    },
+    "emailFrom": {
+      "type": "string",
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-{0}', parameters('resourcePrefix'))), 'Microsoft.Resources/deployments', 'email'), '2025-04-01').outputs.from.value]"
+    },
+    "translationEndpoint": {
+      "type": "string",
+      "value": "[coalesce(tryGet(if(not(empty(parameters('aiAccountName'))), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('aiResourceGroup')), 'Microsoft.Resources/deployments', 'translation'), '2025-04-01'), null()), 'outputs', 'endpoint', 'value'), '')]"
+    },
+    "translationDeployment": {
+      "type": "string",
+      "value": "[coalesce(tryGet(if(not(empty(parameters('aiAccountName'))), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('aiResourceGroup')), 'Microsoft.Resources/deployments', 'translation'), '2025-04-01'), null()), 'outputs', 'deployment', 'value'), '')]"
     }
   }
 }

@@ -203,6 +203,17 @@ The `infra/` directory contains Bicep templates for the Azure resources. Store p
 
 The Stripe secret and webhook signing secret must remain server-side. Never expose them through the React application or commit them to Git.
 
+### Staging and production
+
+There are two sites, built from the same templates with a different `resourcePrefix`:
+
+- **Staging**: `marketplace-prod-5486`, in `rg-marketplace-prod-5486`, at https://red-sky-08a1aa01e.5.azurestaticapps.net. Its names say "prod" because it was the only site when they were made, and Azure resources cannot be renamed. It uses its own Stripe sandbox and keeps the test data.
+- **Production**: `marketplace-live-5486`, in `rg-marketplace-live-5486`, with its own database, Stripe sandbox (until it moves to live mode), email sender and secrets. Its parameters are in `infra/main.live.parameters.json`.
+
+Every release goes to staging first, then to production. The templates set the API's core settings; `EMAIL_ENDPOINT`, `EMAIL_FROM`, `TRANSLATION_ENDPOINT`, `TRANSLATION_DEPLOYMENT`, `STRIPE_CONNECT_WEBHOOK_SECRET` and the Stripe keys are set on each function app afterwards, so redeploying the templates replaces the app settings: set them again after any redeploy. Production's API uses the same translation model as staging, with its own permission on it; `aiAccountName` is left empty when deploying production so the templates do not redeclare that shared model.
+
+Migrations 002 and 006 add an example store and products. Production starts empty: remove them from its database right after its first migration.
+
 ## License
 
 This repository does not currently specify a license. Add an appropriate license before distributing it publicly for reuse.
