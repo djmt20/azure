@@ -123,6 +123,7 @@ function mapProduct(
     currency: product.currency ?? 'usd',
     price: product.price,
     image: product.imageUrl ?? '',
+    images: [product.imageUrl ?? '', ...(product.extraImageUrls ?? [])].filter(Boolean),
     imageAlt: product.name,
     category: product.category,
     shortDescription: product.shortDescription ?? '',

@@ -184,6 +184,38 @@ describe('Stripe Connect integration', () => {
     expect(response.jsonBody.product.description).toBe('');
   });
 
+  describe('pictures', () => {
+    const bowl = { name: 'Bowl', slug: 'bowl', category: 'Home', description: 'Clay', price: 12.5, inventory: 3 };
+
+    it('keeps up to four, in order, the first filled box becoming the main one', async () => {
+      const response = await invoke('createSellerProduct', { ...bowl, imageUrl: '', extraImageUrls: ['https://img.example/a.jpg', '', ' https://img.example/b.jpg '] });
+      expect(response.status).toBe(201);
+      expect(response.jsonBody.product).toMatchObject({ imageUrl: 'https://img.example/a.jpg', extraImageUrls: ['https://img.example/b.jpg'] });
+      const id = response.jsonBody.product.id;
+      const four = { ...bowl, imageUrl: 'https://img.example/1.jpg', extraImageUrls: ['https://img.example/2.jpg', 'https://img.example/3.jpg', 'https://img.example/4.jpg'] };
+      expect((await invoke('updateSellerProduct', four, {}, { id })).jsonBody.product).toMatchObject({ imageUrl: four.imageUrl, extraImageUrls: four.extraImageUrls });
+      expect(await database.findById('products', id)).toMatchObject({ imageUrl: four.imageUrl, extraImageUrls: four.extraImageUrls });
+      const none = (await invoke('updateSellerProduct', { ...bowl, imageUrl: '', extraImageUrls: ['', ''] }, {}, { id })).jsonBody.product;
+      expect(none.imageUrl).toBeFalsy();
+      expect(none.extraImageUrls).toEqual([]);
+    });
+
+    it('saves a product sent with only a main picture, as older pages send it', async () => {
+      const response = await invoke('createSellerProduct', { ...bowl, imageUrl: 'https://img.example/a.jpg' });
+      expect(response.jsonBody.product).toMatchObject({ imageUrl: 'https://img.example/a.jpg', extraImageUrls: [] });
+    });
+
+    it.each([
+      ['five pictures', { extraImageUrls: ['https://a.example/1', 'https://a.example/2', 'https://a.example/3', 'https://a.example/4'] }],
+      ['an address that is not a link', { extraImageUrls: ['not a link'] }],
+      ['a list that is not a list', { extraImageUrls: 'https://a.example/1' }],
+    ])('refuses %s', async (_, pictures) => {
+      const response = await invoke('createSellerProduct', { ...bowl, imageUrl: 'https://img.example/a.jpg', ...pictures });
+      expect(response.status).toBe(422);
+      expect(mocks.productCreate).not.toHaveBeenCalled();
+    });
+  });
+
   describe('multi-seller checkout', () => {
     const otherSellerId = '00000000-0000-4000-8000-000000000005';
     const otherProductId = '00000000-0000-4000-8000-000000000006';

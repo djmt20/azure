@@ -97,7 +97,8 @@ export function productPage(template: string, site: string, language: Language, 
   const text = words[language];
   const description = (language === 'fr' && product.descriptionFr) || (product.description ?? '');
   const summary = (language === 'fr' && product.shortDescriptionFr) || (product.shortDescription ?? '');
-  const image = /^https?:\/\//.test(product.imageUrl ?? '') ? product.imageUrl : undefined;
+  const images = [product.imageUrl, ...(product.extraImageUrls ?? [])].filter((url): url is string => /^https?:\/\//.test(url ?? ''));
+  const [image] = images;
   const available = product.inventory > 0;
   const prices = variants.map(({ price }) => Number(price));
   const [low, high] = prices.length ? [Math.min(...prices), Math.max(...prices)] : [Number(product.price), Number(product.price)];
@@ -119,7 +120,7 @@ export function productPage(template: string, site: string, language: Language, 
       description: description || summary,
       category: product.category,
       sku: product.slug,
-      ...(image && { image: [image] }),
+      ...(image && { image: images }),
       ...(seller && { brand: { '@type': 'Brand', name: seller } }),
       offers: low === high ? {
         '@type': 'Offer',

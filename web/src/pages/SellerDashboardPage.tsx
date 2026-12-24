@@ -30,9 +30,21 @@ const emptyProduct: SellerProductInput = {
   price: 0,
   inventory: 0,
   imageUrl: '',
+  extraImageUrls: [],
   options: [],
   variants: [],
 };
+
+/** The main picture and up to three more, as the API's MAX_EXTRA_IMAGES allows. The website takes only types from the shared package. */
+const MAX_EXTRA_IMAGES = 3;
+/** Box one is the main picture; the others are the extra ones. */
+const pictureAt = (form: SellerProductInput, index: number) => (index === 0 ? form.imageUrl : form.extraImageUrls[index - 1] ?? '');
+function withPicture(form: SellerProductInput, index: number, url: string): SellerProductInput {
+  if (index === 0) return { ...form, imageUrl: url };
+  const extra = Array.from({ length: MAX_EXTRA_IMAGES }, (_, position) => form.extraImageUrls[position] ?? '');
+  extra[index - 1] = url;
+  return { ...form, extraImageUrls: extra };
+}
 
 function slugify(value: string): string {
   // Keep accented letters as their plain form: « thé » becomes the, not th.
@@ -179,7 +191,8 @@ export function SellerDashboardPage() {
       category: product.category,
       price: product.price,
       inventory: product.inventory,
-      imageUrl: product.image,
+      imageUrl: product.images[0] ?? '',
+      extraImageUrls: product.images.slice(1),
       options: product.options,
       variants: [],
     });
@@ -407,7 +420,13 @@ export function SellerDashboardPage() {
                   <label>{t.seller.category}<input required maxLength={100} value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label>
                   {!hasVariants && <label>{t.seller.priceField(t.currencySymbol[currency])}<input required type="number" min="0" max="1000000" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: Number(event.target.value) })} /></label>}
                   {!hasVariants && <label>{t.seller.inventory}<input required type="number" min="0" max="1000000" step="1" value={form.inventory} onChange={(event) => setForm({ ...form, inventory: Number(event.target.value) })} /></label>}
-                  <label className="seller-form-wide">{t.seller.imageUrl}<input type="url" maxLength={2048} placeholder="https://…" value={form.imageUrl} onChange={(event) => setForm({ ...form, imageUrl: event.target.value })} /></label>
+                  <fieldset className="seller-form-wide seller-pictures" aria-describedby="product-pictures-help">
+                    <legend>{t.seller.pictures}</legend>
+                    {Array.from({ length: MAX_EXTRA_IMAGES + 1 }, (_, index) => (
+                      <label key={index}>{t.seller.pictureUrl(index + 1)}<input type="url" maxLength={2048} placeholder="https://…" value={pictureAt(form, index)} onChange={(event) => setForm(withPicture(form, index, event.target.value))} /></label>
+                    ))}
+                    <small id="product-pictures-help" className="seller-field-help">{t.seller.picturesHelp}</small>
+                  </fieldset>
                   <label className="seller-form-wide">{t.seller.shortDescription}<textarea maxLength={300} rows={2} value={form.shortDescription} aria-describedby="product-short-help" onChange={(event) => setForm({ ...form, shortDescription: event.target.value })} /><small id="product-short-help" className="seller-field-help">{t.seller.shortDescriptionHelp}</small></label>
                   <label className="seller-form-wide">{t.seller.description}<textarea maxLength={5000} rows={6} value={form.description} aria-describedby="product-description-help" onChange={(event) => setForm({ ...form, description: event.target.value })} /><small id="product-description-help" className="seller-field-help">{t.seller.descriptionHelp}</small></label>
                   <VariantEditor rows={optionRows} cells={variantCells} price={form.price} currency={currency} onRows={setOptionRows} onCells={setVariantCells} />

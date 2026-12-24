@@ -16,6 +16,12 @@ import { getStripeClient, stripeOperation } from '../services/payments.js';
 import { frenchDescription } from '../services/translation.js';
 import { activeVariants, describeVariants, productSummary, saveVariants, withVariants } from '../services/variants.js';
 
+/** The pictures in the order given, without empty boxes: the first becomes the main one, even if box one was left empty. */
+function pictures({ imageUrl, extraImageUrls }: { imageUrl?: string; extraImageUrls: string[] }): Pick<Product, 'imageUrl' | 'extraImageUrls'> {
+  const [main, ...extra] = [imageUrl ?? '', ...extraImageUrls].filter(Boolean);
+  return { imageUrl: main, extraImageUrls: extra };
+}
+
 async function requireSeller(request: Parameters<typeof requireUser>[0]) {
   const { auth, database } = getServices();
   const user = requireUser(request, auth);
@@ -75,7 +81,7 @@ app.http('createSellerProduct', {
         optionNames: options.map(({ name }) => name),
         descriptionFr,
         shortDescriptionFr,
-        imageUrl: input.imageUrl || undefined,
+        ...pictures(input),
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -131,7 +137,7 @@ app.http('updateSellerProduct', {
         optionNames: options.map(({ name }) => name),
         descriptionFr,
         shortDescriptionFr,
-        imageUrl: input.imageUrl || undefined,
+        ...pictures(input),
       });
       await saveVariants(trx, id, variants);
       return saved!;

@@ -77,7 +77,10 @@ export interface Product {
   category: string;
   price: number;
   inventory: number;
+  /** The main picture: the one on cards, in the cart and in link previews. */
   imageUrl?: string;
+  /** Up to three more pictures, shown after the main one on the product page. */
+  extraImageUrls?: string[];
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
