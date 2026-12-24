@@ -19,7 +19,10 @@ export interface Product {
   price: number;
   /** The seller's: what the price is in, and what the buyer is charged in. */
   currency: Currency;
+  /** The main picture. */
   image: string;
+  /** Every picture, the main one first. Empty when there is none. */
+  images: string[];
   imageAlt: string;
   category: string;
   /** Shown below the price. Empty when the seller has not written one. */
@@ -55,6 +58,8 @@ export interface SellerProductInput {
   price: number;
   inventory: number;
   imageUrl: string;
+  /** Up to three more pictures after the main one. */
+  extraImageUrls: string[];
   options: ProductOption[];
   variants: Array<Omit<ProductVariant, 'id'>>;
 }

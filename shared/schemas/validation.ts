@@ -64,6 +64,10 @@ const productVariantInputSchema = z.object({
 const lower = (text: string) => text.toLocaleLowerCase();
 const hasRepeats = (texts: string[]) => new Set(texts.map(lower)).size !== texts.length;
 
+/** A product has its main picture and up to this many more. */
+export const MAX_EXTRA_IMAGES = 3;
+const imageUrlSchema = z.string().trim().url().max(2048);
+
 export const sellerProductSchema = z.object({
   name: z.string().trim().min(1).max(200),
   slug: slugSchema,
@@ -72,7 +76,9 @@ export const sellerProductSchema = z.object({
   category: z.string().trim().min(1).max(100),
   price: z.coerce.number().finite().min(0).max(1000000),
   inventory: z.coerce.number().int().min(0).max(1000000),
-  imageUrl: z.string().trim().url().max(2048).optional().or(z.literal('')),
+  imageUrl: imageUrlSchema.optional().or(z.literal('')),
+  /** Up to three more pictures after the main one. Empty boxes are left out. */
+  extraImageUrls: z.array(imageUrlSchema.or(z.literal(''))).max(MAX_EXTRA_IMAGES).default([]),
   /** Optional. With options, there must be exactly one variant for every combination of their values. */
   options: z.array(productOptionSchema).max(MAX_OPTIONS).default([]),
   variants: z.array(productVariantInputSchema).max(MAX_COMBINATIONS).default([]),

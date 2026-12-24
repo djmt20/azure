@@ -6,6 +6,7 @@ import { api } from '../api/index';
 import type { Product } from '../api/types';
 import { describePage, useI18n } from '../i18n';
 import { PageLoading } from '../components/PageLoading';
+import { ProductGallery } from '../components/ProductGallery';
 import { FREE_OVER, PER_SELLER } from '../shipping';
 import { findVariant, firstChoice, priceRange, quantityChoices, requestedQuantity } from '../variants';
 
@@ -56,10 +57,7 @@ export function ProductPage({ onAdd }: ProductPageProps) {
     <main className="page-shell product-page">
       <Link to="/" className="back-link">{t.product.back}</Link>
       <section className="product-detail">
-        <div className="product-detail-image">
-          <img src={product.image} alt={product.imageAlt} />
-          <span className="image-note">{t.product.imageNote}</span>
-        </div>
+        <ProductGallery images={product.images} alt={product.imageAlt} />
         <div className="product-detail-info">
           <Badge appearance="tint" color="brand">{product.seller}</Badge>
           <h1>{product.name}</h1>

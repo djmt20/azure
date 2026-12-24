@@ -53,6 +53,14 @@ describe('pages for search engines and AI tools', () => {
     });
   });
 
+  it('lists every picture for search engines, the main one first, and previews only the main one', async () => {
+    await addProduct('mug', { extraImageUrls: ['https://images.example/side.jpg', 'javascript:alert(1)', 'https://images.example/top.jpg'] });
+    const { body } = await call('sitePage', '/products/mug');
+    expect(structured(body).image).toEqual(['https://images.example/mug.jpg?a=1&b=2', 'https://images.example/side.jpg', 'https://images.example/top.jpg']);
+    expect(body).toContain('property="og:image" content="https://images.example/mug.jpg?a=1&#38;b=2"');
+    expect(body).not.toContain('javascript:');
+  });
+
   it('writes a product in Canadian dollars in them, in both languages', async () => {
     await addProduct('mug', {}, 'Fieldwork Studio', 'cad');
     const { body } = await call('sitePage', '/products/mug');
