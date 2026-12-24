@@ -364,6 +364,21 @@ export const liveClient = {
     return response.seller.currency;
   },
 
+  /** Whether the account's email address is confirmed, which a new seller needs before their store is created. */
+  async getSellerEmailVerification(): Promise<{ email: string; verified: boolean }> {
+    return request<{ email: string; verified: boolean }>('/seller/email-verification');
+  },
+
+  /** Emails a 6-digit code to the account's address. */
+  async sendSellerEmailCode(): Promise<{ email: string; verified: boolean; expiresInMinutes?: number }> {
+    return request<{ email: string; verified: boolean; expiresInMinutes?: number }>('/seller/email-verification/send', { method: 'POST', body: '{}' });
+  },
+
+  /** Confirms the account's email address with the code from the latest email. */
+  async confirmSellerEmailCode(code: string): Promise<void> {
+    await request<{ verified: boolean }>('/seller/email-verification/confirm', { method: 'POST', body: JSON.stringify({ code }) });
+  },
+
   /** Sets the person to contact about the seller's own storefront; empty clears it. */
   async saveSellerContact(contactName: string): Promise<string | null> {
     const response = await request<{ seller: { contactName: string | null } }>('/seller/contact', {

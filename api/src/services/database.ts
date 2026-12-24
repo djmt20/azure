@@ -36,6 +36,7 @@ const tables: Record<string, string> = {
   checkoutSessionItem: 'checkout_session_items', checkoutSessionItems: 'checkout_session_items',
   stripeEvent: 'stripe_events', stripeEvents: 'stripe_events',
   passwordReset: 'password_resets', passwordResets: 'password_resets',
+  emailVerification: 'email_verifications', emailVerifications: 'email_verifications',
 };
 
 const managedFields = new Set(['id', 'createdAt', 'updatedAt']);

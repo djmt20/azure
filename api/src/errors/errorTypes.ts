@@ -36,6 +36,12 @@ export class ForbiddenError extends AppError {
   }
 }
 
+export class TooManyRequestsError extends AppError {
+  constructor(message = 'Too many requests') {
+    super(429, 'TOO_MANY_REQUESTS', message);
+  }
+}
+
 export class PaymentRequiredError extends AppError {
   constructor(message: string) {
     super(402, 'PAYMENT_REQUIRED', message);

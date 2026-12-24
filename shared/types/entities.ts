@@ -15,6 +15,21 @@ export interface User {
   sellerId?: string;
   /** Set by the website, for emails. */
   language?: Language;
+  /** When they typed in a code emailed to this address. Sellers do before their store is created. */
+  emailVerifiedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** An emailed 6-digit code. Only its hash is kept. */
+export interface EmailVerification {
+  id: string;
+  userId: string;
+  codeHash: string;
+  /** Wrong codes typed while this one was the latest. */
+  attempts: number;
+  expiresAt: string;
+  usedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
