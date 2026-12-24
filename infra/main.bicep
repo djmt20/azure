@@ -37,9 +37,11 @@ param stripeSecretKey string = ''
 @secure()
 param stripeWebhookSecret string = ''
 
-param publicAppUrl string = 'https://red-sky-08a1aa01e.5.azurestaticapps.net'
+@description('Names every resource: marketplace-prod-5486 is staging (its names predate production), marketplace-live-5486 is production.')
+param resourcePrefix string = 'marketplace-prod-5486'
 
-var resourcePrefix = 'marketplace-prod-5486'
+@description('The site\'s public address, used in emails and Stripe return links. Empty means the Static Web App\'s own address.')
+param publicAppUrl string = ''
 var tags = {
   'app-onboard-skill': 'true'
   'app-onboard-session-id': sessionId
@@ -102,7 +104,18 @@ module functionApp './modules/functions.bicep' = {
     appSecretKey: appSecretKey
     stripeSecretKey: stripeSecretKey
     stripeWebhookSecret: stripeWebhookSecret
-    publicAppUrl: publicAppUrl
+    publicAppUrl: empty(publicAppUrl) ? 'https://${staticWebApp.outputs.endpoint}' : publicAppUrl
+  }
+}
+
+// The website sends /api requests to the function app.
+module apiLink './modules/apilink.bicep' = {
+  name: 'apiLink'
+  scope: rg
+  params: {
+    staticWebAppName: staticWebApp.outputs.name
+    functionAppId: functionApp.outputs.id
+    location: location
   }
 }
 
